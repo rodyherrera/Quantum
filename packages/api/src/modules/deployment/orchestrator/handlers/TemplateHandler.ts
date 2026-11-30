@@ -13,6 +13,7 @@ import { composeToSpec, interpolateCompose } from '@/modules/template/services/c
 import { TemplateInstallError } from '@/modules/template/contracts/domain/errors';
 import { checkoutRepository } from '../build/SourceCheckout';
 import { buildComposeImage, composeImageFingerprint, imageExists, insideSource } from '../build/composeBuild';
+import ImageSweep from '../build/ImageSweep';
 import { getDockerHost } from '../DockerHost';
 import { shellSplit } from '../shellSplit';
 import ContainerOps from '../ContainerOps';
@@ -135,6 +136,7 @@ export default class TemplateHandler{
 
             install.status = TemplateInstallStatus.Running;
             await install.save();
+            await this.#sweep(install.nodeId, install.id, built.values());
 
             const app = services.find((service) => service.kind === 'app') ?? services[0];
             const port = app?.ports[0]?.externalPort;
@@ -370,7 +372,14 @@ export default class TemplateHandler{
             }
         }
 
+        if(job.templateInstallId !== null) await this.#sweep(undefined, job.templateInstallId, []);
+
         logger.info(`template install ${job.templateInstallId ?? '?'} torn down (${services.length} services)`, { scope: 'orchestrator.handler.template' });
+    }
+
+    async #sweep(nodeId: string | undefined, installId: number, keep: Iterable<string>): Promise<void>{
+        await new ImageSweep(getDockerHost(nodeId).client()).sweep(`quantum-stack-${installId}-*`, keep).catch((error) =>
+            logger.warn(`could not sweep the images of install ${installId} — ${failureMessage(error)}`, { scope: 'orchestrator.handler.template' }));
     }
 
     async #teardownService(service: InstalledService): Promise<void>{
