@@ -6,8 +6,11 @@ import { logger } from '@/shared/utils/Logger';
 import type Deployment from '../../models/Deployment';
 import type { DeploymentArtifact } from '@quantum/contracts/modules/deployment/domain';
 
+export const artifactRepository = (nodeId: string, repositoryId: number): string =>
+    `quantum-${nodeId}/${repositoryId}`;
+
 export const artifactTag = (nodeId: string, repositoryId: number, deploymentId: number): string =>
-    `quantum-${nodeId}/${repositoryId}:${deploymentId}`;
+    `${artifactRepository(nodeId, repositoryId)}:${deploymentId}`;
 
 interface BuildFrame{
     error?: string;
