@@ -6,12 +6,18 @@ import Release from '../Release';
 import ActivityStepContext from '@/modules/activity/services/ActivityStepContext';
 import { resolveStrategy, getBuilder } from '../build';
 import { emitBuildLog, type BuildContext } from '../build/BuildContext';
+import { artifactRepository } from '../build/DockerfileBuilder';
+import ImageSweep from '../build/ImageSweep';
+import { getDockerHost } from '../DockerHost';
+import { logger } from '@/shared/utils/Logger';
 import { emitStatusChanged, emitCompleted } from '../statusEvents';
 import { failureMessage } from '../failureMessage';
 import { BuildStrategy } from '@quantum/contracts/modules/repository/domain';
 import { DeploymentStatus } from '@quantum/contracts/modules/deployment/domain';
 import type Job from '../../models/Job';
 import type { DeploymentArtifact } from '@quantum/contracts/modules/deployment/domain';
+
+const KEPT_RELEASES = 5;
 
 export default class DeployHandler{
     #provision = new ProvisionService();
@@ -76,6 +82,7 @@ export default class DeployHandler{
 
             if(release !== null) await activity.step('Watching the new version', () => release.settle());
             emitCompleted(deployment.id, repository.id, DeploymentStatus.Success);
+            if(release !== null) await this.#sweep(job.nodeId, repository);
         }catch(error){
             deployment.status = DeploymentStatus.Failure;
             deployment.error = failureMessage(error);
@@ -110,6 +117,19 @@ export default class DeployHandler{
         const release = new Release(container, repository, (line) => emitBuildLog(deployment, line));
         await release.takeOver(image);
         return release;
+    }
+
+    /* Keeps the images of the last few releases, so a rollback has something to run, and removes the rest. */
+    async #sweep(nodeId: string, repository: Repository): Promise<void>{
+        const recent = await Deployment.find({
+            where: { repositoryId: repository.id },
+            order: { createdAt: 'DESC', id: 'DESC' },
+            take: KEPT_RELEASES
+        });
+        const keep = recent.flatMap((entry) => entry.artifact?.tag ?? []);
+
+        await new ImageSweep(getDockerHost(nodeId).client()).sweep(artifactRepository(nodeId, repository.id), keep).catch((error) =>
+            logger.warn(`could not sweep the images of repository ${repository.id} — ${failureMessage(error)}`, { scope: 'orchestrator.handler.deploy' }));
     }
 
     /* The built artifact, or null for an exec build, which already runs in the container that serves it. */
