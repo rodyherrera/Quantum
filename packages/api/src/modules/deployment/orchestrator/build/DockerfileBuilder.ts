@@ -3,6 +3,7 @@ import type Dockerode from 'dockerode';
 import { getDockerHost } from '../DockerHost';
 import { emitBuildLog, type BuilderStrategy, type BuildContext } from './BuildContext';
 import { logger } from '@/shared/utils/Logger';
+import BuildsInFlight from './BuildsInFlight';
 import type Deployment from '../../models/Deployment';
 import type { DeploymentArtifact } from '@quantum/contracts/modules/deployment/domain';
 
@@ -35,8 +36,10 @@ export default class DockerfileBuilder implements BuilderStrategy{
 
         emitBuildLog(deployment, `[build] Building image ${tag} from ${dockerfile}${rootDir ? ' (root=' + rootDir + ')' : ''}\n`);
 
-        const stream = await docker.buildImage({ context, src: ['.'] }, { t: tag, dockerfile });
-        await this.#follow(docker, stream, deployment);
+        await BuildsInFlight.during(async () => {
+            const stream = await docker.buildImage({ context, src: ['.'] }, { t: tag, dockerfile });
+            await this.#follow(docker, stream, deployment);
+        });
 
         const inspect = await docker.getImage(tag).inspect();
         const digest = inspect.Id;

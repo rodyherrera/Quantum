@@ -50,4 +50,10 @@ describe('allocateHostPort', () => {
 
         await expect(allocateHostPort()).resolves.toBe(20_001);
     });
+
+    it('hands two deploys running at once two different ports', async () => {
+        const [first, second] = await Promise.all([allocateHostPort(), allocateHostPort()]);
+
+        expect(first).not.toBe(second);
+    });
 });
