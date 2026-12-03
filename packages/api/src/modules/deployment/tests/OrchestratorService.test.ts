@@ -3,6 +3,7 @@ import { useApp, flushEvents } from '@tests/harness';
 import { eventBus } from '@/shared/events/EventBus';
 import OrchestratorService from '../orchestrator/OrchestratorService';
 import JobRunner from '../orchestrator/JobRunner';
+import { JobLane } from '../orchestrator/JobLanes';
 import Job from '../models/Job';
 import { JobStatus, JobType } from '@quantum/contracts/modules/deployment/domain';
 
@@ -178,6 +179,109 @@ describe('JobRunner', () => {
 
         expect(await runner.claim()).toMatchObject({ id: install.id, type: JobType.TemplateInstall });
         expect(handled).toEqual([]);
+    });
+});
+
+const gate = () => {
+    let open = (): void => undefined;
+    const opened = new Promise<void>((resolve) => { open = resolve; });
+    return { opened, open };
+};
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+const concurrency = () => {
+    let running = 0;
+    let most = 0;
+    const run = async (ms: number) => {
+        running += 1;
+        most = Math.max(most, running);
+        await pause(ms);
+        running -= 1;
+    };
+    return { run, most: () => most };
+};
+
+describe('JobRunner in parallel', () => {
+    it('runs a build and a restart at the same time', async () => {
+        const orchestrator = new OrchestratorService();
+        const build = await orchestrator.enqueue({ type: JobType.Build, repositoryId: 41, lockKey: 'repo:41' });
+        const restart = await orchestrator.lifecycle(42, 'restart');
+        const restarted = gate();
+
+        const runner = new JobRunner({
+            [JobType.Build]: async () => { await restarted.opened; },
+            [JobType.Restart]: async () => { restarted.open(); }
+        });
+
+        expect(await runner.processDue()).toBe(2);
+        expect((await requireJob(build.id)).status).toBe(JobStatus.Completed);
+        expect((await requireJob(restart.id)).status).toBe(JobStatus.Completed);
+    });
+
+    it('never runs more heavy jobs at once than its lane has slots', async () => {
+        const orchestrator = new OrchestratorService();
+        for(const repositoryId of [51, 52, 53]){
+            await orchestrator.enqueue({ type: JobType.Build, repositoryId, lockKey: `repo:${repositoryId}` });
+        }
+        const builds = concurrency();
+
+        const runner = new JobRunner({ [JobType.Build]: () => builds.run(30) }, { slots: { [JobLane.Heavy]: 2 }, minFreeMemoryMb: 0 });
+
+        expect(await runner.processDue()).toBe(3);
+        expect(builds.most()).toBe(2);
+    });
+
+    it('runs a second heavy job only while the host has the memory for it', async () => {
+        const orchestrator = new OrchestratorService();
+        for(const repositoryId of [61, 62]){
+            await orchestrator.enqueue({ type: JobType.Build, repositoryId, lockKey: `repo:${repositoryId}` });
+        }
+        const builds = concurrency();
+
+        const runner = new JobRunner({ [JobType.Build]: () => builds.run(30) }, {
+            slots: { [JobLane.Heavy]: 2 },
+            minFreeMemoryMb: 1536,
+            memory: { availableMb: () => 512 }
+        });
+
+        expect(await runner.processDue()).toBe(2);
+        expect(builds.most()).toBe(1);
+    });
+
+    it('starts a job queued while a long build runs, without waiting for the build', async () => {
+        const orchestrator = new OrchestratorService();
+        await orchestrator.enqueue({ type: JobType.Build, repositoryId: 71, lockKey: 'repo:71' });
+        const reloaded = gate();
+
+        const runner = new JobRunner({
+            [JobType.Build]: async () => { await reloaded.opened; },
+            [JobType.Reload]: async () => { reloaded.open(); }
+        }, { pollIntervalMs: 10 });
+        const pass = runner.processDue();
+        await pause(50);
+        await orchestrator.enqueue({ type: JobType.Reload, containerId: 72, lockKey: 'container:72' });
+
+        expect(await pass).toBe(2);
+    });
+
+    it('keeps jobs that share a lock key one at a time with slots to spare', async () => {
+        const orchestrator = new OrchestratorService();
+        const first = await orchestrator.enqueue({ type: JobType.Build, repositoryId: 81, lockKey: 'repo:81' });
+        const second = await orchestrator.enqueue({ type: JobType.Build, repositoryId: 81, lockKey: 'repo:81' });
+        const builds = concurrency();
+        const order: number[] = [];
+
+        const runner = new JobRunner({
+            [JobType.Build]: async (current) => {
+                order.push(current.id);
+                await builds.run(20);
+            }
+        }, { slots: { [JobLane.Heavy]: 2 }, minFreeMemoryMb: 0 });
+
+        expect(await runner.processDue()).toBe(2);
+        expect(builds.most()).toBe(1);
+        expect(order).toEqual([first.id, second.id]);
     });
 });
 

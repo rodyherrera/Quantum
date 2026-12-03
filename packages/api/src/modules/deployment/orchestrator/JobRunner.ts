@@ -1,7 +1,9 @@
-import { LessThanOrEqual } from 'typeorm';
+import { EntityManager, LessThanOrEqual } from 'typeorm';
 import Job from '../models/Job';
 import { JobStatus, JobType } from '@quantum/contracts/modules/deployment/domain';
 import { logger } from '@/shared/utils/Logger';
+import { JobLane, LANES, typesOf } from './JobLanes';
+import { MemoryGauge, hostMemory } from './HostMemory';
 
 export type JobHandler = (job: Job) => Promise<void>;
 export type JobHandlerMap = Partial<Record<JobType, JobHandler>>;
@@ -11,47 +13,83 @@ export interface JobRunnerOptions{
     workerId?: string;
     leaseMs?: number;
     pollIntervalMs?: number;
+    slots?: Partial<Record<JobLane, number>>;
+    minFreeMemoryMb?: number;
+    memory?: MemoryGauge;
 }
 
 const MAX_PROCESSED_PER_PASS = 10000;
+const HEAVY_SLOTS = 2;
+const LIGHT_SLOTS = 4;
+const MIN_FREE_MEMORY_MB = 1536;
+
+const fromEnv = (name: string, fallback: number): number => {
+    const value = Number(process.env[name]);
+    return Number.isInteger(value) && value >= 0 ? value : fallback;
+};
 
 export default class JobRunner{
     readonly nodeId: string;
     readonly workerId: string;
     readonly leaseMs: number;
     readonly pollIntervalMs: number;
+    readonly slots: Record<JobLane, number>;
+    readonly minFreeMemoryMb: number;
 
     #running = false;
+    #stopped = false;
     #timer: NodeJS.Timeout | null = null;
+    #memory: MemoryGauge;
+    #settled = 0;
+    #inFlight: Record<JobLane, Set<Promise<void>>> = {
+        [JobLane.Heavy]: new Set(),
+        [JobLane.Light]: new Set()
+    };
 
     constructor(private handlers: JobHandlerMap, options: JobRunnerOptions = {}){
         this.nodeId = options.nodeId ?? process.env.NODE_ID ?? 'local';
         this.workerId = options.workerId ?? `${this.nodeId}:worker`;
         this.leaseMs = options.leaseMs ?? (Number(process.env.JOB_LEASE_MS) || 120000);
         this.pollIntervalMs = options.pollIntervalMs ?? 1000;
+        this.slots = {
+            [JobLane.Heavy]: Math.max(1, options.slots?.[JobLane.Heavy] ?? fromEnv('JOB_HEAVY_SLOTS', HEAVY_SLOTS)),
+            [JobLane.Light]: Math.max(1, options.slots?.[JobLane.Light] ?? fromEnv('JOB_LIGHT_SLOTS', LIGHT_SLOTS))
+        };
+        this.minFreeMemoryMb = options.minFreeMemoryMb ?? fromEnv('JOB_HEAVY_MIN_FREE_MB', MIN_FREE_MEMORY_MB);
+        this.#memory = options.memory ?? hostMemory;
     }
 
     start(): void{
         if(this.#running) return;
         this.#running = true;
-        logger.info(`job runner ${this.workerId} started (node=${this.nodeId})`, { scope: 'orchestrator.runner' });
+        logger.info(`job runner ${this.workerId} started (node=${this.nodeId}, heavy=${this.slots[JobLane.Heavy]}, light=${this.slots[JobLane.Light]})`, { scope: 'orchestrator.runner' });
         this.#schedule();
     }
 
     stop(): void{
         this.#running = false;
+        this.#stopped = true;
         if(this.#timer) clearTimeout(this.#timer);
         this.#timer = null;
     }
 
+    /*
+     * Runs every due job, up to each lane's slots at once, and returns when none is due and none is
+     * still running. While jobs run it looks for new ones every poll, so a job queued behind a long
+     * build starts as soon as its lane has a free slot instead of when the build ends.
+     */
     async processDue(): Promise<number>{
-        await this.sweep();
         let processed = 0;
         while(processed < MAX_PROCESSED_PER_PASS){
-            const job = await this.claim();
-            if(!job) break;
-            await this.#process(job);
-            processed++;
+            await this.sweep();
+            const settled = this.#settled;
+            processed += await this.#fill();
+            const running = [...this.#inFlight[JobLane.Heavy], ...this.#inFlight[JobLane.Light]];
+            if(running.length > 0){
+                await this.#settleOrPoll(running);
+                continue;
+            }
+            if(this.#settled === settled) break;
         }
         return processed;
     }
@@ -64,9 +102,22 @@ export default class JobRunner{
         return result.affected ?? 0;
     }
 
-    async claim(): Promise<Job | null>{
+    /*
+     * One claim at a time per node: the advisory lock makes the held-lock check and the claim a single
+     * step, so two slots, or two processes on the same node, never take two jobs with the same lock key.
+     */
+    claim(lane?: JobLane): Promise<Job | null>{
+        return Job.getRepository().manager.transaction(async (manager) => {
+            await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`quantum:job-claim:${this.nodeId}`]);
+            const job = await this.#due(manager, lane);
+            if(job === null) return null;
+            return this.#markActive(manager, job, new Date());
+        });
+    }
+
+    async #due(manager: EntityManager, lane: JobLane | undefined): Promise<Job | null>{
         const now = new Date();
-        const job = await Job.createQueryBuilder('job')
+        const due = manager.createQueryBuilder(Job, 'job')
             .where('job.nodeId = :nodeId', { nodeId: this.nodeId })
             .andWhere('job.runAt <= :now', { now })
             .andWhere('(job.status = :queued OR (job.status = :active AND job.lockedUntil <= :now))', {
@@ -87,19 +138,65 @@ export default class JobRunner{
             .orderBy('job.priority', 'DESC')
             .addOrderBy('job.runAt', 'ASC')
             .addOrderBy('job.id', 'ASC')
-            .getOne();
+            .setLock('pessimistic_write')
+            .setOnLocked('skip_locked');
 
-        if(job === null) return null;
-        return this.#markActive(job, now);
+        if(lane !== undefined) due.andWhere('job.type IN (:...types)', { types: typesOf(lane) });
+
+        return due.getOne();
     }
 
-    async #markActive(job: Job, now: Date): Promise<Job>{
+    async #markActive(manager: EntityManager, job: Job, now: Date): Promise<Job>{
         job.status = JobStatus.Active;
         job.claimedBy = this.workerId;
         job.lockedUntil = new Date(now.getTime() + this.leaseMs);
         job.attempts += 1;
-        await job.save();
+        await manager.save(job);
         return job;
+    }
+
+    async #fill(): Promise<number>{
+        let started = 0;
+        for(const lane of LANES){
+            while(this.#admits(lane)){
+                const job = await this.claim(lane);
+                if(job === null) break;
+                this.#launch(lane, job);
+                started++;
+            }
+        }
+        return started;
+    }
+
+    /*
+     * A lane takes a job while it has a free slot. A heavy job past the first also needs the host to
+     * have `minFreeMemoryMb` available, so two builds never push the node into swap; the first always
+     * runs, so a tight host still makes progress.
+     */
+    #admits(lane: JobLane): boolean{
+        if(this.#stopped) return false;
+        const running = this.#inFlight[lane].size;
+        if(running >= this.slots[lane]) return false;
+        if(lane === JobLane.Light || running === 0) return true;
+        return this.#memory.availableMb() >= this.minFreeMemoryMb;
+    }
+
+    #launch(lane: JobLane, job: Job): void{
+        const run: Promise<void> = this.#process(job).finally(() => {
+            this.#inFlight[lane].delete(run);
+            this.#settled += 1;
+        });
+        this.#inFlight[lane].add(run);
+    }
+
+    async #settleOrPoll(running: Promise<void>[]): Promise<void>{
+        let timer: NodeJS.Timeout | null = null;
+        const poll = new Promise<void>((resolve) => { timer = setTimeout(resolve, this.pollIntervalMs); });
+        try{
+            await Promise.race([...running, poll]);
+        }finally{
+            if(timer) clearTimeout(timer);
+        }
     }
 
     async #process(job: Job): Promise<void>{
