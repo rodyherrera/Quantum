@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import ImageSweep from '@/modules/deployment/orchestrator/build/ImageSweep';
+import BuildsInFlight from '@/modules/deployment/orchestrator/build/BuildsInFlight';
 import type Dockerode from 'dockerode';
 
 const fakeDocker = (tags: string[][], inUse: string[] = []) => {
@@ -43,5 +44,13 @@ describe('image sweep', () => {
         expect(removed).toEqual(['quantum-local/7:41']);
         expect(count).toBe(1);
         expect(pruneImages).toHaveBeenCalledWith({ filters: { dangling: ['true'] } });
+    });
+
+    it('leaves the untagged layers alone while a build is still running', async () => {
+        const { docker, pruneImages } = fakeDocker([['quantum-local/7:40']]);
+
+        await BuildsInFlight.during(() => new ImageSweep(docker).sweep('quantum-local/7:*', []));
+
+        expect(pruneImages).not.toHaveBeenCalled();
     });
 });

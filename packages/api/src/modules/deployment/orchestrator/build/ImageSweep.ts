@@ -1,6 +1,7 @@
 import type Dockerode from 'dockerode';
 import { failureMessage } from '../failureMessage';
 import { logger } from '@/shared/utils/Logger';
+import BuildsInFlight from './BuildsInFlight';
 
 const IN_USE = 409;
 const GONE = 404;
@@ -24,10 +25,16 @@ export default class ImageSweep{
             if(await this.#remove(tag)) removed += 1;
         }
 
-        const { ImagesDeleted } = await this.docker.pruneImages({ filters: { dangling: ['true'] } });
-        logger.info(`swept ${removed} old images of ${reference} and ${ImagesDeleted?.length ?? 0} untagged layers`, { scope: 'orchestrator.build.sweep' });
+        const pruned = await this.#prune();
+        logger.info(`swept ${removed} old images of ${reference} and ${pruned} untagged layers`, { scope: 'orchestrator.build.sweep' });
 
         return removed;
+    }
+
+    async #prune(): Promise<number>{
+        if(!BuildsInFlight.idle()) return 0;
+        const { ImagesDeleted } = await this.docker.pruneImages({ filters: { dangling: ['true'] } });
+        return ImagesDeleted?.length ?? 0;
     }
 
     async #remove(tag: string): Promise<boolean>{
