@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import type Dockerode from 'dockerode';
+import BuildsInFlight from './BuildsInFlight';
 import { TemplateInstallError } from '@/modules/template/contracts/domain/errors';
 import type { TemplateServiceBuild } from '@quantum/contracts/modules/template/domain';
 
@@ -104,19 +105,21 @@ export const buildComposeImage = async (
         ? undefined
         : path.relative(context, insideSource(sourcePath, path.join(composeDir, build.context, build.dockerfile)));
 
-    const stream = await docker.buildImage({ context, src: ['.'] }, {
-        t: tag,
-        dockerfile,
-        target: build.target,
-        buildargs: build.args
-    });
+    await BuildsInFlight.during(async () => {
+        const stream = await docker.buildImage({ context, src: ['.'] }, {
+            t: tag,
+            dockerfile,
+            target: build.target,
+            buildargs: build.args
+        });
 
-    await new Promise<void>((resolve, reject) => {
-        docker.modem.followProgress(stream, (error: Error | null, output: BuildFrame[]) => {
-            if(error) return reject(error);
-            const failure = (output ?? []).find((frame) => frame.error || frame.errorDetail);
-            if(failure) return reject(new Error(failure.error || failure.errorDetail?.message || 'docker build failed'));
-            resolve();
+        await new Promise<void>((resolve, reject) => {
+            docker.modem.followProgress(stream, (error: Error | null, output: BuildFrame[]) => {
+                if(error) return reject(error);
+                const failure = (output ?? []).find((frame) => frame.error || frame.errorDetail);
+                if(failure) return reject(new Error(failure.error || failure.errorDetail?.message || 'docker build failed'));
+                resolve();
+            });
         });
     });
 };
