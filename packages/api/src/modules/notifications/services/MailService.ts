@@ -1,6 +1,6 @@
+import { logger } from '@pollium/readable/app/logger';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { config } from '@/shared/config';
-import { logger } from '@/shared/utils/Logger';
 import type { SendEmailPayload } from '../contracts/domain/notification';
 
 const isConfigured = Boolean(config.smtp.host && config.smtp.from);

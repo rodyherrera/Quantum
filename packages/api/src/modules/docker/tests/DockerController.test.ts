@@ -75,6 +75,6 @@ describe('docker usage', () => {
     it('rejects unauthenticated usage requests', async () => {
         const res = await request(ctx.app, dockerRoutes.networkUsage);
 
-        expectError(res, 401, 'Authentication::Unauthorized');
+        expectError(res, 401, 'Auth::Unauthorized');
     });
 });

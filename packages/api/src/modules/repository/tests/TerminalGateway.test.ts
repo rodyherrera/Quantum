@@ -1,3 +1,4 @@
+import type { WebSocket as GatewaySocket } from '@fastify/websocket';
 import Fastify from 'fastify';
 import websocket from '@fastify/websocket';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
@@ -10,7 +11,6 @@ import { UserRole } from '@quantum/contracts/modules/user/domain';
 import TerminalGateway from '../gateways/TerminalGateway';
 import TerminalSessionService from '../services/TerminalSessionService';
 import Repository from '../models/Repository';
-import type { GatewaySocket } from '@/shared/contracts/gateway';
 import type { TerminalSession, TerminalSink } from '../services/TerminalSessionService';
 import type { FastifyInstance } from 'fastify';
 
@@ -66,8 +66,8 @@ const createInbox = (socket: GatewaySocket): Inbox => {
     };
 };
 
-const send = (socket: GatewaySocket, type: string, data: unknown): void => {
-    socket.send(JSON.stringify({ type, data }));
+const send = (socket: GatewaySocket, type: string, fields: object): void => {
+    socket.send(JSON.stringify({ type, ...fields }));
 };
 
 describe('terminal gateway', () => {
@@ -142,7 +142,7 @@ describe('terminal gateway', () => {
         socket.send('not-json');
         expect(await inbox.next()).toEqual({ error: 'Gateway::MalformedFrame' });
 
-        send(socket, 'terminal.input', 42);
+        send(socket, 'terminal.input', { input: 42 });
         expect(await inbox.next()).toEqual({ error: 'Gateway::MalformedFrame' });
 
         send(socket, 'terminal.resize', { cols: -1, rows: 0 });
@@ -167,7 +167,7 @@ describe('terminal gateway', () => {
         send(socket, 'terminal.join', {});
         expect(await inbox.next()).toEqual({ type: 'terminal.join', data: { repositoryId } });
 
-        send(socket, 'terminal.input', 'ls -la\r');
+        send(socket, 'terminal.input', { input: 'ls -la\r' });
         await vi.waitFor(() => expect(stub.written).toEqual(['ls -la\r']));
 
         stub.sink?.output('hello world');

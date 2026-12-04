@@ -1,3 +1,4 @@
+import { logger } from '@pollium/readable/app/logger';
 import Repository from '@/modules/repository/models/Repository';
 import Deployment from '../../models/Deployment';
 import DockerContainer from '@/modules/docker/models/DockerContainer';
@@ -9,7 +10,6 @@ import { emitBuildLog, type BuildContext } from '../build/BuildContext';
 import { artifactRepository } from '../build/DockerfileBuilder';
 import ImageSweep from '../build/ImageSweep';
 import { getDockerHost } from '../DockerHost';
-import { logger } from '@/shared/utils/Logger';
 import { emitStatusChanged, emitCompleted } from '../statusEvents';
 import { failureMessage } from '../failureMessage';
 import { BuildStrategy } from '@quantum/contracts/modules/repository/domain';

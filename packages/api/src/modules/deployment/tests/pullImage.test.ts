@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { useApp } from '@tests/harness';
 import { seed } from '@tests/Seed';
-import SecretCipher from '@/shared/services/SecretCipher';
+import { secretCipher } from '@/shared/services/SecretCipher';
 import RegistryCredential from '@/modules/registry/models/RegistryCredential';
 import GithubAccount from '@/modules/github/models/GithubAccount';
 import { pullImage } from '@/modules/deployment/orchestrator/pullImage';
@@ -33,8 +33,8 @@ describe('pull image', () => {
 
     it('sends the stored credentials of the matching registry', async () => {
         const { user, org } = await seed.orgContext();
-        await RegistryCredential.create({ organizationId: org.id, registry: 'ghcr.io', username: 'octocat', secretEnc: new SecretCipher().encrypt('ghp_token') }).save();
-        await RegistryCredential.create({ organizationId: org.id, registry: 'docker.io', username: 'hubber', secretEnc: new SecretCipher().encrypt('hub_token') }).save();
+        await RegistryCredential.create({ organizationId: org.id, registry: 'ghcr.io', username: 'octocat', secretEnc: secretCipher.encrypt('ghp_token') }).save();
+        await RegistryCredential.create({ organizationId: org.id, registry: 'docker.io', username: 'hubber', secretEnc: secretCipher.encrypt('hub_token') }).save();
         const { docker, pull } = fakeDocker();
 
         await pullImage(docker, 'ghcr.io/acme/api:1', { organizationId: org.id, userId: user.id });
@@ -50,7 +50,7 @@ describe('pull image', () => {
 
     it('falls back to the connected GitHub account for ghcr.io only', async () => {
         const { user, org } = await seed.orgContext();
-        await GithubAccount.create({ userId: user.id, githubId: '42', accessToken: new SecretCipher().encrypt('gho_token'), username: 'octocat', avatarUrl: null }).save();
+        await GithubAccount.create({ userId: user.id, githubId: '42', accessToken: secretCipher.encrypt('gho_token'), username: 'octocat', avatarUrl: null }).save();
         const { docker, pull } = fakeDocker();
 
         await pullImage(docker, 'ghcr.io/acme/api:1', { organizationId: org.id, userId: user.id });
@@ -68,7 +68,7 @@ describe('pull image', () => {
         await expect(pullImage(fakeDocker('pull access denied for acme/api').docker, 'ghcr.io/acme/api:1', { organizationId: org.id, userId: user.id }))
             .rejects.toThrow('Could not pull ghcr.io/acme/api:1: ghcr.io requires credentials. Manage registry credentials under Settings → Organization.');
 
-        await RegistryCredential.create({ organizationId: org.id, registry: 'ghcr.io', username: 'octocat', secretEnc: new SecretCipher().encrypt('bad') }).save();
+        await RegistryCredential.create({ organizationId: org.id, registry: 'ghcr.io', username: 'octocat', secretEnc: secretCipher.encrypt('bad') }).save();
         await expect(pullImage(fakeDocker('unauthorized: authentication required').docker, 'ghcr.io/acme/api:1', { organizationId: org.id, userId: user.id }))
             .rejects.toThrow('ghcr.io refused the stored credentials for octocat');
 

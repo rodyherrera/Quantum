@@ -1,3 +1,4 @@
+import { TemplateInstallErrors } from '@quantum/contracts/modules/template/errors';
 import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
@@ -5,7 +6,6 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import type Dockerode from 'dockerode';
 import BuildsInFlight from './BuildsInFlight';
-import { TemplateInstallError } from '@/modules/template/contracts/domain/errors';
 import type { TemplateServiceBuild } from '@quantum/contracts/modules/template/domain';
 
 const run = promisify(execFile);
@@ -17,7 +17,7 @@ interface BuildFrame{
 
 export const insideSource = (sourcePath: string, relative: string): string => {
     const resolved = path.resolve(sourcePath, relative);
-    if(resolved !== sourcePath && !resolved.startsWith(sourcePath + path.sep)) throw TemplateInstallError.ComposeFileNotFound(relative);
+    if(resolved !== sourcePath && !resolved.startsWith(sourcePath + path.sep)) throw TemplateInstallErrors.ComposeFileNotFound(relative);
     return resolved;
 };
 

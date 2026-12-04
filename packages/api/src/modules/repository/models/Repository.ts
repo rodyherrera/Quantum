@@ -1,11 +1,10 @@
 import { Entity, Column, Index } from 'typeorm';
 import BaseModel from '@/shared/models/BaseModel';
 import { BuildStrategy, SourceType } from '@quantum/contracts/modules/repository/domain';
-import { RepositoryFields } from '../contracts/domain/repository';
 
 @Entity()
 @Index(['alias', 'organizationId'], { unique: true })
-export default class Repository extends BaseModel implements RepositoryFields{
+export default class Repository extends BaseModel{
     @Column('varchar')
     name!: string;
 

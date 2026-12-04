@@ -1,11 +1,10 @@
-import BaseController from '@/shared/controllers/BaseController';
-import { Route } from '@/shared/controllers/Route';
-import { Status } from '@/shared/controllers/Status';
-import { Body, NumericParam } from '@/shared/controllers/RequestParams';
-import { Middleware } from '@/shared/middlewares/Middleware';
+import BaseController, { Route, Status } from '@pollium/readable/http/Controller';
+import { Body, OrdinalParam } from '@pollium/readable/http/params';
+import { Middleware } from '@pollium/readable/http/middleware';
 import { CurrentUser } from '@/modules/auth/middlewares/CurrentUser';
 import { Tenant } from '@/modules/organization/middlewares/Tenant';
 import { TenantGuard } from '@/modules/organization/middlewares/TenantGuard';
+import { RequirePermission } from '@/modules/organization/middlewares/RequirePermission';
 import TemplateService from '../services/TemplateService';
 import TemplateInstallService from '../services/TemplateInstallService';
 import { templateRoutes } from '@quantum/contracts/modules/template/routes';
@@ -23,11 +22,11 @@ export default class TemplateController extends BaseController{
 
     @Route(templateRoutes.install)
     @Status(201)
-    @Middleware(TenantGuard('deploy'))
+    @Middleware(RequirePermission('deploy'))
     install(
         @CurrentUser() userId: number,
         @Tenant() tenant: Tenant,
-        @NumericParam('projectId') projectId: number,
+        @OrdinalParam('projectId') projectId: number,
         @Body() body: InstallTemplateInput
     ){
         return this.#installs.install(userId, tenant, projectId, body);

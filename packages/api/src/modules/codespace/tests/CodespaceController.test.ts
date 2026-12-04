@@ -1,9 +1,9 @@
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { describe, expect, it } from 'vitest';
 import { useApp, flushEvents } from '@tests/harness';
 import { request, expectError } from '@tests/request';
 import { seed } from '@tests/Seed';
-import { eventBus } from '@/shared/events/EventBus';
-import SecretCipher from '@/shared/services/SecretCipher';
+import { secretCipher } from '@/shared/services/SecretCipher';
 import { codespaceRoutes } from '@quantum/contracts/modules/codespace/routes';
 import { CodespaceStatus } from '@quantum/contracts/modules/codespace/domain';
 import { OrganizationRole } from '@quantum/contracts/modules/organization/domain';
@@ -31,7 +31,7 @@ describe('codespace', () => {
     it('rejects unauthenticated requests', async () => {
         const res = await request(ctx.app, codespaceRoutes.listByProject, { params: { projectId: 1 } });
 
-        expectError(res, 401, 'Authentication::Unauthorized');
+        expectError(res, 401, 'Auth::Unauthorized');
     });
 
     it('creates a pending codespace with defaults and requests provisioning', async () => {
@@ -159,7 +159,7 @@ describe('codespace', () => {
         const created = await createCodespace(user.id, project.id);
         await Codespace.update({ id: created.data().id }, {
             accessUrl: 'http://127.0.0.1:45678',
-            passwordEnc: new SecretCipher().encrypt('s3cret-password')
+            passwordEnc: secretCipher.encrypt('s3cret-password')
         });
 
         const res = await request(ctx.app, codespaceRoutes.access, {

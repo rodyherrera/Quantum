@@ -12,7 +12,7 @@ describe('project', () => {
     it('rejects unauthenticated requests', async () => {
         const res = await request(ctx.app, projectRoutes.listByOrganization, { params: { orgId: 1 } });
 
-        expectError(res, 401, 'Authentication::Unauthorized');
+        expectError(res, 401, 'Auth::Unauthorized');
     });
 
     it('creates a project with a generated slug', async () => {

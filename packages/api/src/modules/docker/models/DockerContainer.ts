@@ -2,11 +2,12 @@ import { Entity, Column, Index } from 'typeorm';
 import BaseModel from '@/shared/models/BaseModel';
 import { ContainerDesiredState, ContainerStatus } from '@quantum/contracts/modules/docker/domain';
 import type { DockerContainerVolume } from '@quantum/contracts/modules/docker/domain';
-import { DockerContainerFields } from '../contracts/domain/docker';
 
 @Entity()
 @Index(['organizationId', 'name'], { unique: true })
-export default class DockerContainer extends BaseModel implements DockerContainerFields{
+@Index(['repositoryId'])
+@Index(['projectId'])
+export default class DockerContainer extends BaseModel{
     @Column('varchar')
     name!: string;
 

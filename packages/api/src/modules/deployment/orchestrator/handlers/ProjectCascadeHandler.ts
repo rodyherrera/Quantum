@@ -1,5 +1,5 @@
+import { logger } from '@pollium/readable/app/logger';
 import CascadeService from '../CascadeService';
-import { logger } from '@/shared/utils/Logger';
 import type Job from '../../models/Job';
 
 export default class ProjectCascadeHandler{

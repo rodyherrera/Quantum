@@ -1,11 +1,11 @@
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { describe, expect, it, vi } from 'vitest';
 import { flushEvents, useApp } from '@tests/harness';
 import { expectError, request } from '@tests/request';
 import { seed } from '@tests/Seed';
 import { githubRoutes } from '@quantum/contracts/modules/github/routes';
 import { config } from '@/shared/config';
-import { eventBus } from '@/shared/events/EventBus';
-import SecretCipher from '@/shared/services/SecretCipher';
+import { secretCipher } from '@/shared/services/SecretCipher';
 import GithubAccount from '../models/GithubAccount';
 import GithubAccountService from '../services/GithubAccountService';
 import OAuthStateService from '../services/OAuthStateService';
@@ -38,7 +38,7 @@ describe('github account', () => {
     it('rejects unauthenticated account requests', async () => {
         const res = await request(ctx.app, githubRoutes.account);
 
-        expectError(res, 401, 'Authentication::Unauthorized');
+        expectError(res, 401, 'Auth::Unauthorized');
     });
 
     it('answers 404 NotConnected when getting the account without a connection', async () => {
@@ -98,7 +98,7 @@ describe('github oauth', () => {
     it('rejects an unauthenticated oauth start', async () => {
         const res = await request(ctx.app, githubRoutes.oauthStart);
 
-        expectError(res, 401, 'Authentication::Unauthorized');
+        expectError(res, 401, 'Auth::Unauthorized');
     });
 
     it('answers the authorize URL on oauth start, with a state bound to the caller', async () => {
@@ -158,7 +158,7 @@ describe('github token storage', () => {
 
         expect(stored.accessToken).not.toBe('gh-secret-token');
         expect(stored.accessToken.split(':')).toHaveLength(3);
-        expect(new SecretCipher().decrypt(stored.accessToken)).toBe('gh-secret-token');
+        expect(secretCipher.decrypt(stored.accessToken)).toBe('gh-secret-token');
 
         await flushEvents();
     });
@@ -172,7 +172,7 @@ describe('github token storage', () => {
         const accounts = await GithubAccount.findBy({ userId: user.id });
         expect(accounts).toHaveLength(1);
         expect(accounts[0].username).toBe('renamed');
-        expect(new SecretCipher().decrypt(accounts[0].accessToken)).toBe('second-token');
+        expect(secretCipher.decrypt(accounts[0].accessToken)).toBe('second-token');
 
         await flushEvents();
     });

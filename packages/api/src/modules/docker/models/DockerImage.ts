@@ -1,10 +1,9 @@
 import { Entity, Column, Index } from 'typeorm';
 import BaseModel from '@/shared/models/BaseModel';
-import { DockerImageFields } from '../contracts/domain/docker';
 
 @Entity()
 @Index(['name', 'tag', 'userId', 'organizationId'], { unique: true })
-export default class DockerImage extends BaseModel implements DockerImageFields{
+export default class DockerImage extends BaseModel{
     @Column('varchar')
     name!: string;
 

@@ -1,5 +1,5 @@
+import { TemplateInstallErrors } from '@quantum/contracts/modules/template/errors';
 import { parse } from 'yaml';
-import { TemplateInstallError } from '../contracts/domain/errors';
 import type {
     ComposeVariable,
     TemplateServiceBuild,
@@ -25,11 +25,11 @@ const isMapping = (value: unknown): value is Mapping =>
     typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const invalid = (detail: string): never => {
-    throw TemplateInstallError.InvalidCompose(detail);
+    throw TemplateInstallErrors.InvalidCompose(detail);
 };
 
 const unsupported = (detail: string): never => {
-    throw TemplateInstallError.UnsupportedCompose(detail);
+    throw TemplateInstallErrors.UnsupportedCompose(detail);
 };
 
 const SHELL_SAFE = /^[\w@%+=:,./-]+$/;
@@ -217,5 +217,5 @@ export const interpolateCompose = (
         if(!unset) return value;
         if(operator === '-' || operator === ':-') return fallback ?? '';
         if(options.strict === false) return '';
-        throw TemplateInstallError.UnsetVariable(name);
+        throw TemplateInstallErrors.UnsetVariable(name);
     });

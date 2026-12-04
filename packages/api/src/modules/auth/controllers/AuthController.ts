@@ -1,12 +1,8 @@
-import BaseController from '@/shared/controllers/BaseController';
-import { Route } from '@/shared/controllers/Route';
-import { Status } from '@/shared/controllers/Status';
-import { Body, Query } from '@/shared/controllers/RequestParams';
-import { Middleware } from '@/shared/middlewares/Middleware';
-import { RateLimit } from '@/shared/middlewares/RateLimit';
-import { AuthenticatedRoute } from '../middlewares/AuthenticatedRoute';
+import BaseController, { Route, Status } from '@pollium/readable/http/Controller';
+import { Body, Ip, Query } from '@pollium/readable/http/params';
+import { Middleware, RateLimit } from '@pollium/readable/http/middleware';
+import { AuthenticatedRoute } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '../middlewares/CurrentUser';
-import { ClientIp } from '../middlewares/ClientIp';
 import AuthService from '../services/AuthService';
 import { authRoutes } from '@quantum/contracts/modules/auth/routes';
 import type { CheckEmailQuery, SignInInput, SignUpInput, UpdatePasswordInput } from '@quantum/contracts/modules/auth/http';
@@ -22,7 +18,7 @@ export default class AuthController extends BaseController{
 
     @Route(authRoutes.signIn)
     @RateLimit({ max: 100, window: '15m' })
-    signIn(@Body() body: SignInInput, @ClientIp() clientIp: string){
+    signIn(@Body() body: SignInInput, @Ip() clientIp: string){
         return this.#service.signIn(body, clientIp);
     }
 

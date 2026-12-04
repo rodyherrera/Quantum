@@ -1,9 +1,15 @@
+import { logger } from '@pollium/readable/app/logger';
 import slugify from 'slugify';
-import { createDataSource } from '@/core/models/data-source';
-import ModuleDiscovery from '@/core/modules/discovery';
+import { In } from 'typeorm';
+/// <reference types="vite/client" />
+import 'reflect-metadata';
+import 'dotenv/config';
+import { discoverModules } from '@pollium/readable/app/discovery';
+import { serviceConfig } from '@pollium/readable/app/config';
+import { createDataSource } from '@pollium/readable/database/data-source';
+import '@/shared/config';
 import Template from '@/modules/template/models/Template';
 import { TemplateSource } from '@quantum/contracts/modules/template/domain';
-import { logger } from '@/shared/utils/Logger';
 import type { TemplateServiceSpec, TemplateSpec } from '@quantum/contracts/modules/template/domain';
 
 interface LegacyImage{
@@ -335,33 +341,28 @@ const toSpec = (legacy: LegacyTemplate): TemplateSpec => {
 };
 
 const seed = async () => {
-    const { entities } = await new ModuleDiscovery().discover();
-    const dataSource = createDataSource(entities);
+    const { entities } = await discoverModules(import.meta.glob('../src/modules/*/models/*.ts'));
+    const dataSource = createDataSource(serviceConfig('').database, entities);
     await dataSource.initialize();
 
-    let created = 0;
-    let skipped = 0;
+    const catalogue = LEGACY_TEMPLATES.map((legacy) => ({ legacy, slug: slugify(legacy.name, { lower: true, strict: true }) }));
+    const present = new Set((await Template.find({ where: { slug: In(catalogue.map(({ slug }) => slug)) }, select: { slug: true } }))
+        .map((template) => template.slug));
+    const missing = catalogue.filter(({ slug }) => !present.has(slug));
 
-    for(const legacy of LEGACY_TEMPLATES){
-        const slug = slugify(legacy.name, { lower: true, strict: true });
-        const exists = await Template.findOneBy({ slug });
-        if(exists){ skipped++; continue; }
+    await Template.save(missing.map(({ legacy, slug }) => Template.create({
+        name: legacy.name,
+        slug,
+        description: legacy.description,
+        icon: null,
+        website: legacy.website ?? null,
+        source: TemplateSource.Builtin,
+        organizationId: null,
+        spec: toSpec(legacy),
+        inputsSchema: []
+    })));
 
-        await Template.create({
-            name: legacy.name,
-            slug,
-            description: legacy.description,
-            icon: null,
-            website: legacy.website ?? null,
-            source: TemplateSource.Builtin,
-            organizationId: null,
-            spec: toSpec(legacy),
-            inputsSchema: []
-        }).save();
-        created++;
-    }
-
-    logger.info(`template catalog seeded: ${created} created, ${skipped} already present`, { scope: 'scripts.seed-templates' });
+    logger.info(`template catalog seeded: ${missing.length} created, ${present.size} already present`, { scope: 'scripts.seed-templates' });
     await dataSource.destroy();
 };
 

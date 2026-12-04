@@ -1,12 +1,11 @@
 import { Entity, Column, Index } from 'typeorm';
 import BaseModel from '@/shared/models/BaseModel';
 import { TemplateSource } from '@quantum/contracts/modules/template/domain';
-import { TemplateFields } from '../contracts/domain/template';
 import type { InputDef, TemplateSpec } from '@quantum/contracts/modules/template/domain';
 
 @Entity()
 @Index(['slug'], { unique: true })
-export default class Template extends BaseModel implements TemplateFields{
+export default class Template extends BaseModel{
     @Column('varchar')
     name!: string;
 

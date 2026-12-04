@@ -1,12 +1,12 @@
+import { Hidden } from '@pollium/readable/database/models';
 import { Entity, Column, Index } from 'typeorm';
 import BaseModel from '@/shared/models/BaseModel';
-import { Hidden } from '@/shared/models/Hidden';
 import { CodespaceStatus } from '@quantum/contracts/modules/codespace/domain';
-import { CodespaceFields } from '../contracts/domain/codespace';
 
 @Entity()
 @Index(['organizationId', 'name'], { unique: true })
-export default class Codespace extends BaseModel implements CodespaceFields{
+@Index(['projectId'])
+export default class Codespace extends BaseModel{
     @Column('varchar')
     name!: string;
 

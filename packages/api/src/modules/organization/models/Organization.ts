@@ -1,9 +1,8 @@
 import { Entity, Column } from 'typeorm';
 import BaseModel from '@/shared/models/BaseModel';
-import { OrganizationFields } from '../contracts/domain/organization';
 
 @Entity()
-export default class Organization extends BaseModel implements OrganizationFields{
+export default class Organization extends BaseModel{
     @Column('varchar')
     name!: string;
 

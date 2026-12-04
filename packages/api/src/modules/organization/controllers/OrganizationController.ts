@@ -1,13 +1,12 @@
-import BaseController from '@/shared/controllers/BaseController';
-import { Route } from '@/shared/controllers/Route';
-import { Status } from '@/shared/controllers/Status';
-import { Body, NumericParam } from '@/shared/controllers/RequestParams';
-import { Middleware } from '@/shared/middlewares/Middleware';
+import BaseController, { Route, Status } from '@pollium/readable/http/Controller';
+import { Body, OrdinalParam } from '@pollium/readable/http/params';
+import { Middleware } from '@pollium/readable/http/middleware';
+import { TenancyErrors } from '@quantum/contracts/modules/organization/errors';
 import { CurrentUser } from '@/modules/auth/middlewares/CurrentUser';
 import { Tenant } from '../middlewares/Tenant';
 import { TenantGuard } from '../middlewares/TenantGuard';
+import { RequirePermission } from '../middlewares/RequirePermission';
 import OrganizationService from '../services/OrganizationService';
-import { TenancyError } from '../contracts/domain/errors';
 import { organizationRoutes } from '@quantum/contracts/modules/organization/routes';
 import type { CreateOrganizationInput, UpdateOrganizationInput } from '@quantum/contracts/modules/organization/http';
 
@@ -27,26 +26,26 @@ export default class OrganizationController extends BaseController{
     }
 
     @Route(organizationRoutes.current)
-    current(@CurrentUser() userId: number, @Tenant() tenant: Tenant){
-        return this.#service.currentFor(userId, tenant);
+    current(@Tenant() tenant: Tenant){
+        return this.#service.currentFor(tenant);
     }
 
     @Route(organizationRoutes.update)
-    @Middleware(TenantGuard('org:settings'))
-    update(@NumericParam('id') id: number, @Tenant() tenant: Tenant, @Body() body: UpdateOrganizationInput){
+    @Middleware(RequirePermission('org:settings'))
+    update(@OrdinalParam('id') id: number, @Tenant() tenant: Tenant, @Body() body: UpdateOrganizationInput){
         this.#assertMembership(id, tenant);
         return this.#service.update(id, body);
     }
 
     @Route(organizationRoutes.remove)
-    @Middleware(TenantGuard('org:delete'))
-    async remove(@NumericParam('id') id: number, @Tenant() tenant: Tenant){
+    @Middleware(RequirePermission('org:delete'))
+    async remove(@OrdinalParam('id') id: number, @Tenant() tenant: Tenant){
         this.#assertMembership(id, tenant);
         await this.#service.remove(id);
     }
 
     #assertMembership(orgId: number, tenant: Tenant){
         if(tenant.isPlatformAdmin || tenant.organizationIds.includes(orgId)) return;
-        throw TenancyError.OrganizationNotFound();
+        throw TenancyErrors.OrganizationNotFound();
     }
 }
