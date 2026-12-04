@@ -8,5 +8,8 @@
   },
   "devDependencies": {
     "typia": "^12.1.1"
+  },
+  "dependencies": {
+    "@pollium/readable-contracts": "0.5.3"
   }
 }

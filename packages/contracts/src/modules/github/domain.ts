@@ -21,7 +21,6 @@ export interface GithubRepository{
     defaultBranch: string;
     htmlUrl: string;
     description: string | null;
-    branches: string[];
 }
 
 export type RepositoryRuntime = 'node' | 'python' | 'go' | 'static';

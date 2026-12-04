@@ -1,6 +1,6 @@
 export interface ActivityListQuery{
     correlationId?: string;
-    minutes?: string | number;
-    limit?: string | number;
-    offset?: string | number;
+    minutes?: number;
+    limit?: number;
+    offset?: number;
 }

@@ -1,12 +1,12 @@
-import type { ErrorCode, ErrorTable } from '../../shared/errors';
+import { defineErrors, type ErrorCode } from '@pollium/readable-contracts/errors';
 
-export const DeploymentErrors = {
+export const DeploymentErrors = defineErrors({
     domain: 'Deployment',
     causes: {
         NotFound: 404,
         Forbidden: 403,
         OperationFailed: 500
     }
-} as const satisfies ErrorTable;
+});
 
 export type DeploymentErrorCode = ErrorCode<typeof DeploymentErrors>;
