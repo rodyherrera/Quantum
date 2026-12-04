@@ -91,8 +91,20 @@ describe('compose to spec', () => {
             .toThrow('TemplateInstall::UnsupportedCompose:build:web');
         expect(() => composeToSpec(compose('  web:\n    image: nginx\n    volumes:\n      - ./site:/usr/share/nginx/html')))
             .toThrow('TemplateInstall::UnsupportedCompose:bind-mount:web:./site');
+        expect(() => composeToSpec(compose('  web:\n    image: nginx\n    volumes:\n      - /var/run/docker.sock:/var/run/docker.sock')))
+            .toThrow('TemplateInstall::UnsupportedCompose:bind-mount:web:/var/run/docker.sock');
         expect(() => composeToSpec(compose('  web:\n    image: nginx\n    volumes:\n      - type: bind\n        source: /etc/x\n        target: /x')))
             .toThrow('TemplateInstall::UnsupportedCompose:bind-mount:web:/etc/x');
+    });
+
+    it('keeps absolute host binds once the operator allows them, and still refuses relative ones', () => {
+        const allowed = { allowHostBinds: true };
+        expect(composeToSpec(compose('  web:\n    image: nginx\n    volumes:\n      - /var/run/docker.sock:/var/run/docker.sock'), allowed).services.web.volumes)
+            .toEqual([{ path: '/var/run/docker.sock', mode: undefined, source: '/var/run/docker.sock' }]);
+        expect(composeToSpec(compose('  web:\n    image: nginx\n    volumes:\n      - type: bind\n        source: /etc/x\n        target: /x\n        read_only: true'), allowed).services.web.volumes)
+            .toEqual([{ path: '/x', mode: 'ro', source: '/etc/x' }]);
+        expect(() => composeToSpec(compose('  web:\n    image: nginx\n    volumes:\n      - ./site:/usr/share/nginx/html'), allowed))
+            .toThrow('TemplateInstall::UnsupportedCompose:bind-mount:web:./site');
     });
 });
 
