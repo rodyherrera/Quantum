@@ -123,10 +123,28 @@ const envOf = (raw: unknown): Record<string, string> => {
     return {};
 };
 
-const hasHostNetwork = (compose: string): boolean => {
-    const document = parseYaml(compose) as { services?: Record<string, { network_mode?: unknown }> } | null;
-    return Object.values(document?.services ?? {}).some((service) => service?.network_mode === 'host');
+interface RawService{
+    network_mode?: unknown;
+    volumes?: unknown[];
+}
+
+const servicesOf = (compose: string): RawService[] => {
+    const document = parseYaml(compose) as { services?: Record<string, RawService | null> } | null;
+    return Object.values(document?.services ?? {}).filter((service): service is RawService => typeof service === 'object' && service !== null);
 };
+
+const HOST_PATH = /^(\/|\.\.?\/|~|[A-Za-z]:\\)/;
+
+/*
+ * Whether a service mounts a path of the host. A blueprint from a public catalogue never gets one,
+ * whatever the compose parser of this install accepts: a bound docker.sock is the host itself.
+ */
+const bindsHost = (service: RawService): boolean => (service.volumes ?? []).some((volume) => {
+    if(typeof volume === 'string') return volume.includes(':') && HOST_PATH.test(volume.split(':')[0]!);
+    if(typeof volume !== 'object' || volume === null) return false;
+    const { type, source } = volume as { type?: unknown; source?: unknown };
+    return type === 'bind' || (typeof source === 'string' && HOST_PATH.test(source));
+});
 
 /* An install fills its `${key}`s into environment values and commands; an image has to be named as it is. */
 const strayPlaceholder = (spec: TemplateSpec): string | undefined => {
@@ -146,7 +164,9 @@ export const convertBlueprint = ({ compose, toml }: BlueprintFiles): BlueprintRe
     try{
         const config = toml === null ? {} : parseToml(toml) as { variables?: Record<string, unknown>; config?: { env?: unknown; mounts?: unknown[]; domains?: DomainEntry[] } };
         if((config.config?.mounts ?? []).length > 0) return { ok: false, reason: 'mounts' };
-        if(hasHostNetwork(compose)) return { ok: false, reason: 'host-network' };
+        const raw = servicesOf(compose);
+        if(raw.some((service) => service.network_mode === 'host')) return { ok: false, reason: 'host-network' };
+        if(raw.some(bindsHost)) return { ok: false, reason: 'bind-mount' };
 
         // An env value may name another env key as well as a variable, and a helper written straight into
         // one (`SECRET = "${password:32}"`) becomes an input under that key.
