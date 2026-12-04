@@ -1,5 +1,6 @@
 import { TemplateInstallErrors } from '@quantum/contracts/modules/template/errors';
 import { parse } from 'yaml';
+import { config } from '@/shared/config';
 import type {
     ComposeVariable,
     TemplateServiceBuild,
@@ -11,6 +12,12 @@ import type {
 
 export interface ComposeOptions{
     allowBuild?: boolean;
+    /*
+     * Bind absolute paths of the host (`/var/run/docker.sock:/var/run/docker.sock`). Defaults to what the
+     * operator set in STACK_HOST_BINDS: whoever may deploy a stack would otherwise hold the host. A
+     * relative path stays refused either way, since a stack has no folder of its own on the host.
+     */
+    allowHostBinds?: boolean;
 }
 
 export interface InterpolationOptions{
@@ -104,17 +111,25 @@ const toPort = (name: string, value: unknown): TemplateServicePort => {
 
 const isHostPath = (source: string): boolean => /^(\/|\.\.?\/|~|[A-Za-z]:\\)/.test(source);
 
-const toVolume = (name: string, value: unknown): TemplateServiceVolume => {
+const toVolume = (name: string, value: unknown, options: ComposeOptions): TemplateServiceVolume => {
+    const hostBinds = options.allowHostBinds ?? config.stackHostBinds;
     if(typeof value === 'string'){
         const segments = value.split(':');
         if(segments.length === 1) return { path: segments[0] };
         if(segments.length > 3) return invalid(`volumes:${name}:${value}`);
-        if(isHostPath(segments[0])) return unsupported(`bind-mount:${name}:${segments[0]}`);
+        if(isHostPath(segments[0])){
+            if(hostBinds && segments[0].startsWith('/')) return { path: segments[1], mode: segments[2], source: segments[0] };
+            return unsupported(`bind-mount:${name}:${segments[0]}`);
+        }
         return { path: segments[1], mode: segments[2] };
     }
 
     if(isMapping(value) && typeof value.target === 'string'){
-        if(value.type === 'bind') return unsupported(`bind-mount:${name}:${String(value.source ?? '')}`);
+        if(value.type === 'bind'){
+            const source = typeof value.source === 'string' ? value.source : '';
+            if(!hostBinds || !source.startsWith('/')) return unsupported(`bind-mount:${name}:${source}`);
+            return { path: value.target, mode: value.read_only === true ? 'ro' : undefined, source };
+        }
         return { path: value.target, mode: value.read_only === true ? 'ro' : undefined };
     }
 
@@ -167,7 +182,7 @@ const toService = (name: string, value: unknown, options: ComposeOptions): Templ
         command: toCommand(name, value.command),
         environment: toEnvironment(name, value.environment),
         ports: toList(name, 'ports', value.ports, (entry) => toPort(name, entry)),
-        volumes: toList(name, 'volumes', value.volumes, (entry) => toVolume(name, entry)),
+        volumes: toList(name, 'volumes', value.volumes, (entry) => toVolume(name, entry, options)),
         depends_on: toDependencies(name, value.depends_on),
         kind: 'app'
     };

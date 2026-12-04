@@ -21,6 +21,8 @@ export const config = {
     jwtExpirationDays: Number(optionalEnv('JWT_EXPIRATION_DAYS') ?? 7),
     encryptionKey: requiredEnv('ENCRYPTION_KEY'),
     registrationDisabled: optionalEnv('REGISTRATION_DISABLED') === 'true',
+    /* Whether a stack may bind absolute paths of the host; off, since a bound / or docker.sock is the host itself. */
+    stackHostBinds: optionalEnv('STACK_HOST_BINDS') === 'true',
 
     databaseSchema: optionalEnv('DATABASE_SCHEMA'),
     maxUploadBytes: Number(optionalEnv('MAX_UPLOAD_BYTES') ?? 10_485_760),

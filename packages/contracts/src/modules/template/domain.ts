@@ -16,6 +16,7 @@ export interface TemplateServicePort{
 export interface TemplateServiceVolume{
     path: string;
     mode?: string;
+    source?: string;
 }
 
 export interface TemplateServiceExpose{
