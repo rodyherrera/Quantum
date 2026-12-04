@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useOutletContext, useParams } from 'react-router-dom';
 import PageBody from '@/shared/components/layout/PageBody';
+import InstallBar from '@/modules/template/components/InstallBar';
 import EmptyState from '@/shared/components/EmptyState';
 import CenterState from '@/shared/components/CenterState';
 import InlineError from '@/shared/components/InlineError';
@@ -58,7 +59,7 @@ const ComposeEditor = ({ installId, compose: initial }: ComposeEditorProps) => {
     );
 };
 
-const InstallCompose = () => {
+const ComposeBody = () => {
     const { installId } = useParams<{ installId: string }>();
     const id = installId !== undefined ? Number(installId) : undefined;
     const install = useOutletContext<TemplateInstall>();
@@ -103,5 +104,12 @@ const InstallCompose = () => {
 
     return <ComposeEditor key={id} installId={id} compose={install.compose} />;
 };
+
+const InstallCompose = () => (
+    <>
+        <InstallBar title='Compose' />
+        <ComposeBody />
+    </>
+);
 
 export default InstallCompose;

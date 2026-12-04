@@ -131,7 +131,7 @@ describe('deploy a stack', () => {
             name: 'learn', owner: 'pollium', repo: 'learn', branch: 'main', composePath: 'docker-compose.yml',
             deployOn: 'push', variables: { DATABASE_URL: 'postgres://db/learn', JWT_SECRET: expect.stringMatching(/^[0-9a-f]{64}$/) }
         });
-        expect(navigate).toHaveBeenCalledWith('/installs/11/services');
+        expect(navigate).toHaveBeenCalledWith('/installs/11/overview');
     });
 
     it('still lets you paste a compose file and waits for a name before deploying', async () => {

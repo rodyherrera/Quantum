@@ -64,31 +64,6 @@ export const PageSkeleton = ({ actions = 0, columns = 4, rows = 6, children }: P
     </Loading>
 );
 
-interface DetailSkeletonProps{
-    actions?: number;
-    tabs?: number;
-}
-
-export const DetailSkeleton = ({ actions = 4, tabs = 4 }: DetailSkeletonProps) => (
-    <Loading className='grid min-h-0 flex-1 xl:grid-cols-[minmax(0,1fr)_18.75rem]'>
-        <div className='flex min-w-0 flex-col'>
-            <div className='flex flex-wrap items-start justify-between gap-4 px-5 pt-6 sm:px-7'>
-                <Skeleton className='h-6 w-56 max-w-full' />
-                <div className='flex gap-1.5'>
-                    {Array.from({ length: actions }, (_, index) => <Skeleton key={index} className='h-8 w-20' />)}
-                </div>
-            </div>
-            <div className='flex gap-2 border-b border-separator px-6 pb-2.5 pt-5'>
-                {Array.from({ length: tabs }, (_, index) => <Skeleton key={index} className='h-7 w-20' />)}
-            </div>
-            <LinesSkeleton className='px-5 pt-6 sm:px-7' lines={4} />
-        </div>
-        <div className='hidden flex-col gap-3 border-l border-separator px-4 pt-6 xl:flex'>
-            {Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className={cn('h-3', WIDTHS[index % WIDTHS.length])} />)}
-        </div>
-    </Loading>
-);
-
 interface FieldsSkeletonProps{
     rows?: number;
     className?: string;

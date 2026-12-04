@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
 import InstallServices from '@/modules/template/pages/protected/Installs/[installId]/Services';
 import { resetStores } from '@/shared/tests/store-reset';
 import { respondWith } from '@/shared/tests/fetch-stub';
@@ -18,7 +19,9 @@ const INSTALL: TemplateInstall = {
     createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z'
 };
 
-vi.mock('react-router-dom', () => ({
+// The page reads the stack its layout hands it; links and navigation are the real ones, inside a router.
+vi.mock('react-router-dom', async (importOriginal) => ({
+    ...await importOriginal<typeof import('react-router-dom')>(),
     useOutletContext: () => INSTALL
 }));
 
@@ -41,7 +44,7 @@ describe('install services', () => {
         container = document.createElement('div');
         document.body.appendChild(container);
         root = createRoot(container);
-        await act(async () => { root?.render(<InstallServices />); });
+        await act(async () => { root?.render(<MemoryRouter><InstallServices /></MemoryRouter>); });
         await settle();
 
         const text = container.textContent ?? '';

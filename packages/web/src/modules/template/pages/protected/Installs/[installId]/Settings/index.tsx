@@ -1,13 +1,16 @@
 import { useState } from 'react';
-import { useOutletContext, useParams } from 'react-router-dom';
-import { Input, TextField } from '@heroui/react';
+import { useNavigate, useOutletContext } from 'react-router-dom';
+import { Button, Input, TextField } from '@heroui/react';
 import PageBody from '@/shared/components/layout/PageBody';
 import SettingsRow from '@/shared/components/SettingsRow';
+import SettingsSection from '@/shared/components/SettingsSection';
 import EntitySelect from '@/shared/components/EntitySelect';
 import ErrorState from '@/shared/components/ErrorState';
+import InlineError from '@/shared/components/InlineError';
 import SaveStatus from '@/shared/components/forms/SaveStatus';
+import DeleteConfirmDialog from '@/shared/components/DeleteConfirmDialog';
 import EnvironmentVariablesEditor from '@/shared/components/EnvironmentVariablesEditor';
-import Panel from '@/modules/template/components/Panel';
+import InstallBar from '@/modules/template/components/InstallBar';
 import { FieldsSkeleton } from '@/shared/components/skeletons';
 import { useQuery } from '@pollium/readable-react/query/useQuery';
 import { useMutation } from '@pollium/readable-react/query/useMutation';
@@ -18,14 +21,40 @@ import { templateCopy as copy } from '@/modules/template/utils/error-messages';
 import type { StackDeployTrigger, StackSource, TemplateInstall } from '@quantum/contracts/modules/template/domain';
 import type { UpdateStackSourceInput } from '@quantum/contracts/modules/template/http';
 
-const CONTROL = 'w-64 max-w-full';
+const CONTROL = 'w-full sm:w-60';
 
-interface SourceSectionProps{
-    installId: number;
-    source: StackSource;
-}
+/* The stack's name, saved as it is typed. */
+const GeneralSection = ({ install }: { install: TemplateInstall }) => {
+    const [name, setName] = useState(install.name);
+    const rename = useMutation(templateInstallRoutes.update, { path: { id: install.id }, invalidates: [templateInstallRoutes.listByProject] });
+    const saver = useAutosave<string>({
+        value: name,
+        canSave: (value) => value.trim() !== '',
+        save: async (value) => {
+            await rename.run({ body: { name: value.trim() } });
+        }
+    });
 
-const SourceSection = ({ installId, source }: SourceSectionProps) => {
+    return (
+        <SettingsSection title='General' aside={<SaveStatus state={saver.state} />}>
+            <SettingsRow
+                title='Name'
+                description='How it reads across Quantum.'
+                actionClassName={CONTROL}
+                action={(
+                    <TextField aria-label='Name' value={name} onChange={setName} isInvalid={rename.error !== undefined} validationBehavior='aria' fullWidth>
+                        <Input autoComplete='off' />
+                    </TextField>
+                )}
+            >
+                {rename.error !== undefined && <InlineError>{copy(rename.error)}</InlineError>}
+            </SettingsRow>
+        </SettingsSection>
+    );
+};
+
+/* Where a repository stack reads its compose file, and what deploys it. */
+const SourceSection = ({ installId, source }: { installId: number; source: StackSource }) => {
     const [form, setForm] = useState<UpdateStackSourceInput>({ branch: source.branch, composePath: source.composePath, deployOn: source.deployOn });
     const update = useMutation(templateInstallRoutes.updateSource, { path: { id: installId } });
     const saver = useAutosave<UpdateStackSourceInput>({
@@ -37,7 +66,7 @@ const SourceSection = ({ installId, source }: SourceSectionProps) => {
     });
 
     return (
-        <Panel title='Source' description='Where the compose file comes from. Changes apply on the next deploy.' aside={<SaveStatus state={saver.state} />}>
+        <SettingsSection title='Source' description='Where the compose file comes from. Changes apply on the next deploy.' aside={<SaveStatus state={saver.state} />}>
             <SettingsRow
                 title='Repository'
                 description='Quantum reads the compose file from it on every deploy.'
@@ -55,15 +84,9 @@ const SourceSection = ({ installId, source }: SourceSectionProps) => {
 
             <SettingsRow
                 title='Branch'
+                actionClassName={CONTROL}
                 action={(
-                    <TextField
-                        aria-label='Branch'
-                        value={form.branch}
-                        onChange={(branch) => setForm((current) => ({ ...current, branch }))}
-                        validationBehavior='aria'
-                        fullWidth
-                        className={CONTROL}
-                    >
+                    <TextField aria-label='Branch' value={form.branch} onChange={(branch) => setForm((current) => ({ ...current, branch }))} validationBehavior='aria' fullWidth>
                         <Input className='font-mono' autoComplete='off' />
                     </TextField>
                 )}
@@ -71,15 +94,9 @@ const SourceSection = ({ installId, source }: SourceSectionProps) => {
 
             <SettingsRow
                 title='Compose file'
+                actionClassName={CONTROL}
                 action={(
-                    <TextField
-                        aria-label='Compose file'
-                        value={form.composePath}
-                        onChange={(composePath) => setForm((current) => ({ ...current, composePath }))}
-                        validationBehavior='aria'
-                        fullWidth
-                        className={CONTROL}
-                    >
+                    <TextField aria-label='Compose file' value={form.composePath} onChange={(composePath) => setForm((current) => ({ ...current, composePath }))} validationBehavior='aria' fullWidth>
                         <Input className='font-mono' autoComplete='off' />
                     </TextField>
                 )}
@@ -87,8 +104,9 @@ const SourceSection = ({ installId, source }: SourceSectionProps) => {
 
             <SettingsRow
                 title='Deploy on'
+                actionClassName={CONTROL}
                 action={(
-                    <div className={CONTROL}>
+                    <div className='w-full'>
                         <EntitySelect
                             items={DEPLOY_TRIGGERS}
                             getKey={(entry) => entry}
@@ -100,41 +118,73 @@ const SourceSection = ({ installId, source }: SourceSectionProps) => {
                     </div>
                 )}
             />
-        </Panel>
+        </SettingsSection>
     );
 };
 
-const InstallSettings = () => {
-    const { installId } = useParams<{ installId: string }>();
-    const id = Number(installId);
-    const install = useOutletContext<TemplateInstall>();
-    const variables = useQuery(templateInstallRoutes.variables, { path: { id } });
-    const updateVariables = useMutation(templateInstallRoutes.updateVariables, { path: { id } });
+/* Values for the ${VAR} placeholders of a compose stack. */
+const VariablesSection = ({ installId }: { installId: number }) => {
+    const variables = useQuery(templateInstallRoutes.variables, { path: { id: installId } });
+    const update = useMutation(templateInstallRoutes.updateVariables, { path: { id: installId } });
 
-    if(install.compose === null) return null;
+    if(variables.data === null && variables.error === undefined) return <FieldsSkeleton rows={2} />;
+    if(variables.data === null) return <ErrorState title='Could not load the variables' description={copy(variables.error) ?? ''} onRetry={variables.reload} />;
 
     return (
-        <PageBody className='flex max-w-[52rem] flex-col gap-6'>
-            {install.source !== null && <SourceSection installId={id} source={install.source} />}
+        <EnvironmentVariablesEditor
+            title='Variables'
+            variables={variables.data}
+            save={(next) => update.run({ body: { variables: next } })}
+            getErrorMessage={copy}
+            description='Values for the ${VAR} placeholders in the compose file. Saved automatically, applied on the next deploy.'
+            emptyDescription='The compose file uses no ${VAR} placeholders yet, or none needs a value.'
+            fills={false}
+        />
+    );
+};
 
-            {variables.data === null && variables.error === undefined && <FieldsSkeleton rows={2} />}
+const DangerZone = ({ install }: { install: TemplateInstall }) => {
+    const navigate = useNavigate();
+    const [open, setOpen] = useState(false);
 
-            {variables.data === null && variables.error !== undefined && (
-                <ErrorState title='Could not load the variables' description={copy(variables.error) ?? ''} onRetry={variables.reload} />
-            )}
+    return (
+        <SettingsSection title='Danger zone' tone='danger'>
+            <SettingsRow
+                title={`Uninstall ${install.name}`}
+                description='Permanently removes the stack and its services. This cannot be undone.'
+                action={<Button variant='danger' onPress={() => setOpen(true)}>Uninstall</Button>}
+            />
 
-            {variables.data !== null && (
-                <EnvironmentVariablesEditor
-                    title='Variables'
-                    variables={variables.data}
-                    save={(next) => updateVariables.run({ body: { variables: next } })}
-                    getErrorMessage={copy}
-                    description='Values for the ${VAR} placeholders in the compose file. Saved automatically, applied on the next deploy.'
-                    emptyDescription='The compose file uses no ${VAR} placeholders yet, or none needs a value.'
-                    fills={false}
-                />
-            )}
-        </PageBody>
+            <DeleteConfirmDialog
+                isOpen={open}
+                title='Uninstall stack'
+                description={`This permanently removes "${install.name}" and its services. This action cannot be undone.`}
+                confirmLabel='Uninstall'
+                endpoint={templateInstallRoutes.remove}
+                entityId={install.id}
+                invalidates={[templateInstallRoutes.listByProject]}
+                copy={copy}
+                onClose={() => setOpen(false)}
+                onRemoved={() => navigate(`/applications?project=${install.projectId}`)}
+            />
+        </SettingsSection>
+    );
+};
+
+/* A stack's settings in the same cards as a repository's; the compose sections only for a compose stack. */
+const InstallSettings = () => {
+    const install = useOutletContext<TemplateInstall>();
+
+    return (
+        <>
+            <InstallBar title='Settings' />
+            <PageBody variant='narrow' className='flex max-w-[52rem] flex-col gap-8'>
+                <GeneralSection key={install.id} install={install} />
+                {install.source !== null && <SourceSection key={`source-${install.id}`} installId={install.id} source={install.source} />}
+                {install.compose !== null && <VariablesSection installId={install.id} />}
+                <DangerZone install={install} />
+            </PageBody>
+        </>
     );
 };
 
