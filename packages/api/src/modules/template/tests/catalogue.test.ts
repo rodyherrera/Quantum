@@ -84,6 +84,15 @@ describe('convertBlueprint', () => {
 
         expect([bind, mounts, host, jwt].map((result) => !result.ok && result.reason)).toEqual(['bind-mount', 'mounts', 'host-network', 'helper:jwt']);
     });
+
+    it('never takes a host path, even an absolute one a compose parser lets through', () => {
+        const socket = convertBlueprint({ meta, compose: 'services:\n  app:\n    image: app:1\n    volumes:\n      - /var/run/docker.sock:/var/run/docker.sock\n', toml: null });
+        const long = convertBlueprint({ meta, compose: 'services:\n  app:\n    image: app:1\n    volumes:\n      - type: bind\n        source: /etc\n        target: /host-etc\n', toml: null });
+        const named = convertBlueprint({ meta, compose: 'services:\n  app:\n    image: app:1\n    volumes:\n      - data:/data\n      - /cache\n', toml: null });
+
+        expect([socket, long].map((result) => !result.ok && result.reason)).toEqual(['bind-mount', 'bind-mount']);
+        expect(named.ok).toBe(true);
+    });
 });
 
 describe('awesome-selfhosted index', () => {
