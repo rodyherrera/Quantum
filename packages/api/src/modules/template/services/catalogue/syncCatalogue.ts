@@ -1,6 +1,7 @@
-import { In } from 'typeorm';
+import { In, Not } from 'typeorm';
 import { logger } from '@pollium/readable/app/logger';
 import Template from '../../models/Template';
+import TemplateInstall from '../../models/TemplateInstall';
 import { TemplateSource } from '@quantum/contracts/modules/template/domain';
 import { convertBlueprint } from './blueprint';
 import { cleanTags, indexAwesome } from './awesome';
@@ -99,24 +100,20 @@ export const buildCatalogue = (files: Map<string, Buffer>, awesome: AwesomeIndex
     return { entries, skipped };
 };
 
-export interface CatalogueSyncResult{
+export interface CatalogueWrite{
     imported: number;
+    removed: number;
+}
+
+export interface CatalogueSyncResult extends CatalogueWrite{
     skipped: Record<string, number>;
 }
 
 /*
- * Brings the catalogue up to date: both repositories in one download each, every installable
- * blueprint written as a template. A template someone made, or a built-in one, keeps its slug; and
- * nothing is deleted, since an install may still read its template.
+ * Writes the catalogue's templates. A template someone made, or a built-in one, keeps its slug. A
+ * catalogue template the sources no longer give goes, unless an install still reads it.
  */
-export const syncCatalogue = async (): Promise<CatalogueSyncResult> => {
-    const [blueprints, described] = await Promise.all([
-        fetchRepository(DOKPLOY.repository, DOKPLOY.branch),
-        fetchRepository(AWESOME.repository, AWESOME.branch)
-    ]);
-    const awesome = indexAwesome(readTarball(described, (path) => AWESOME_FILE.test(path)));
-    const { entries, skipped } = buildCatalogue(readTarball(blueprints, (path) => BLUEPRINT_FILE.test(path)), awesome);
-
+export const writeCatalogue = async (entries: CatalogueEntry[]): Promise<CatalogueWrite> => {
     const existing = await Template.find({ where: { slug: In(entries.map((entry) => entry.slug)) } });
     const bySlug = new Map(existing.map((template) => [template.slug, template]));
     const rows = entries.flatMap((entry) => {
@@ -127,7 +124,25 @@ export const syncCatalogue = async (): Promise<CatalogueSyncResult> => {
 
     // Written without announcing each row: hundreds of templates are one change to the catalogue, not hundreds.
     await Template.getRepository().save(rows, { chunk: 100, listeners: false });
-    return { imported: rows.length, skipped };
+
+    const stale = await Template.find({ where: { source: TemplateSource.Catalogue, slug: Not(In(entries.map((entry) => entry.slug))) }, select: { id: true } });
+    const used = stale.length === 0 ? [] : await TemplateInstall.find({ where: { templateId: In(stale.map((template) => template.id)) }, select: { templateId: true } });
+    const inUse = new Set(used.map((install) => install.templateId));
+    const removable = stale.filter((template) => !inUse.has(template.id)).map((template) => template.id);
+    if(removable.length > 0) await Template.getRepository().delete(removable);
+
+    return { imported: rows.length, removed: removable.length };
+};
+
+/* Brings the catalogue up to date: both repositories in one download each, then every installable blueprint written. */
+export const syncCatalogue = async (): Promise<CatalogueSyncResult> => {
+    const [blueprints, described] = await Promise.all([
+        fetchRepository(DOKPLOY.repository, DOKPLOY.branch),
+        fetchRepository(AWESOME.repository, AWESOME.branch)
+    ]);
+    const awesome = indexAwesome(readTarball(described, (path) => AWESOME_FILE.test(path)));
+    const { entries, skipped } = buildCatalogue(readTarball(blueprints, (path) => BLUEPRINT_FILE.test(path)), awesome);
+    return { ...await writeCatalogue(entries), skipped };
 };
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -136,7 +151,7 @@ const DAY = 24 * 60 * 60 * 1000;
 export const scheduleCatalogueSync = (timers: NodeJS.Timeout[], every: number = DAY): void => {
     const run = () => {
         syncCatalogue()
-            .then(({ imported, skipped }) => logger.info(`catalogue synced: ${imported} templates, ${Object.values(skipped).reduce((a, b) => a + b, 0)} blueprints left out`, { scope: 'catalogue' }))
+            .then(({ imported, removed, skipped }) => logger.info(`catalogue synced: ${imported} templates, ${removed} removed, ${Object.values(skipped).reduce((a, b) => a + b, 0)} blueprints left out`, { scope: 'catalogue' }))
             .catch((error) => logger.error('catalogue sync failed', error, { scope: 'catalogue' }));
     };
     timers.push(setTimeout(run, 30_000), setInterval(run, every));

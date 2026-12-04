@@ -90,7 +90,10 @@ describe('convertBlueprint', () => {
         const long = convertBlueprint({ meta, compose: 'services:\n  app:\n    image: app:1\n    volumes:\n      - type: bind\n        source: /etc\n        target: /host-etc\n', toml: null });
         const named = convertBlueprint({ meta, compose: 'services:\n  app:\n    image: app:1\n    volumes:\n      - data:/data\n      - /cache\n', toml: null });
 
-        expect([socket, long].map((result) => !result.ok && result.reason)).toEqual(['bind-mount', 'bind-mount']);
+        const defaulted = convertBlueprint({ meta, compose: 'services:\n  app:\n    image: app:1\n    volumes:\n      - ${CONFIG_PATH:-/opt/app/config}:/config\n', toml: null });
+        const fromEnv = convertBlueprint({ meta, compose: 'services:\n  app:\n    image: app:1\n    volumes:\n      - ${DATA}:/data\n', toml: '[config.env]\nDATA = "/srv/data"\n' });
+
+        expect([socket, long, defaulted, fromEnv].map((result) => !result.ok && result.reason)).toEqual(['bind-mount', 'bind-mount', 'bind-mount', 'bind-mount']);
         expect(named.ok).toBe(true);
     });
 });

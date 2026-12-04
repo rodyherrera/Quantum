@@ -164,9 +164,6 @@ export const convertBlueprint = ({ compose, toml }: BlueprintFiles): BlueprintRe
     try{
         const config = toml === null ? {} : parseToml(toml) as { variables?: Record<string, unknown>; config?: { env?: unknown; mounts?: unknown[]; domains?: DomainEntry[] } };
         if((config.config?.mounts ?? []).length > 0) return { ok: false, reason: 'mounts' };
-        const raw = servicesOf(compose);
-        if(raw.some((service) => service.network_mode === 'host')) return { ok: false, reason: 'host-network' };
-        if(raw.some(bindsHost)) return { ok: false, reason: 'bind-mount' };
 
         // An env value may name another env key as well as a variable, and a helper written straight into
         // one (`SECRET = "${password:32}"`) becomes an input under that key.
@@ -175,7 +172,13 @@ export const convertBlueprint = ({ compose, toml }: BlueprintFiles): BlueprintRe
         const variables = new Variables({ ...envRaw, ...declared });
         const env = Object.fromEntries(Object.entries(envRaw).map(([key, value]) => [key, key in declared ? variables.expand(value, key) : variables.resolve(key)]));
 
-        const spec = composeToSpec(interpolateCompose(compose, env, { strict: false }));
+        // Checked once the values are in: `${CONFIG_PATH:-/opt/app}:/config` is a host path only after.
+        const interpolated = interpolateCompose(compose, env, { strict: false });
+        const raw = servicesOf(interpolated);
+        if(raw.some((service) => service.network_mode === 'host')) return { ok: false, reason: 'host-network' };
+        if(raw.some(bindsHost)) return { ok: false, reason: 'bind-mount' };
+
+        const spec = composeToSpec(interpolated);
         const stray = strayPlaceholder(spec);
         if(stray !== undefined) return { ok: false, reason: stray };
 
