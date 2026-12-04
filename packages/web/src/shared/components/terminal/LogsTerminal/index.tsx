@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useChannel } from '@pollium/readable-react/live/useChannel';
 import { mountTerminal } from '@/shared/components/terminal/mount';
 import TerminalFrame from '@/shared/components/terminal/TerminalFrame';
+import { highlightLine, lineMatches } from '@/shared/components/terminal/log-filter';
 import type { Terminal } from '@xterm/xterm';
 import type { ReactNode } from 'react';
 import type { Gateway } from '@pollium/readable-contracts/gateway';
@@ -22,22 +23,53 @@ interface LogsTerminalProps{
     gateway: Pick<Gateway, 'channel'>;
     subscribePayload?: Record<string, unknown>;
     title?: string;
-    description: string;
+    description?: string;
     actions?: ReactNode;
+    filter?: string;
+    flush?: boolean;
 }
 
-const LogsTerminal = ({ gateway, subscribePayload = {}, title = 'Logs', description, actions }: LogsTerminalProps) => {
+/*
+ * The output of a container as it lands. Every line is kept, up to the scrollback, so a filter can
+ * show only the lines that hold it and bring the rest back when it is cleared.
+ */
+const LogsTerminal = ({ gateway, subscribePayload = {}, title = 'Logs', description, actions, filter = '', flush = false }: LogsTerminalProps) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const terminalRef = useRef<Terminal | null>(null);
+    const linesRef = useRef<string[]>([]);
+    const query = filter.trim().toLowerCase();
+    const queryRef = useRef(query);
+    queryRef.current = query;
+
+    const write = (line: string) => {
+        const current = queryRef.current;
+        if(!lineMatches(line, current)) return;
+        terminalRef.current?.writeln(current === '' ? line : highlightLine(line, current));
+    };
 
     const channel = useChannel(gateway as LogsGateway, {
-        'logs.line': ({ line }) => terminalRef.current?.writeln(line)
+        'logs.line': ({ line }) => {
+            const lines = linesRef.current;
+            lines.push(line);
+            if(lines.length > SCROLLBACK) lines.splice(0, lines.length - SCROLLBACK);
+            write(line);
+        }
     }, { join: ['logs.subscribe', subscribePayload] });
 
     // A socket that opens again subscribes again, and the container sends its tail again.
     useEffect(() => {
-        if(channel.status === 'open') terminalRef.current?.clear();
+        if(channel.status !== 'open') return;
+        linesRef.current = [];
+        terminalRef.current?.clear();
     }, [channel.status]);
+
+    // A new filter redraws the screen from the lines kept so far.
+    useEffect(() => {
+        const term = terminalRef.current;
+        if(term === null) return;
+        term.reset();
+        for(const line of linesRef.current) write(line);
+    }, [query]);
 
     useEffect(() => {
         if(!containerRef.current) return;
@@ -59,13 +91,14 @@ const LogsTerminal = ({ gateway, subscribePayload = {}, title = 'Logs', descript
 
     return (
         <TerminalFrame
-            title={title}
+            title={flush ? undefined : title}
             description={description}
             connection={channel.status === 'open' ? undefined : CONNECTION_LABEL[channel.status]}
             actions={actions}
             error={channel.lastError ?? null}
             onDismissError={channel.clearError}
             containerRef={containerRef}
+            flush={flush}
         />
     );
 };
