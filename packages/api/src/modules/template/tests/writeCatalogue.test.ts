@@ -20,7 +20,7 @@ const entry = (name: string): CatalogueEntry => ({
     website: null,
     spec: { services: { app: { image: `${name}:1`, kind: 'app' } } },
     inputsSchema: [],
-    catalogue: { app: name, tags: [], stars: 0, license: null, version: null, repository: null, listed: false }
+    catalogue: { app: name, tags: [], stars: 0, license: null, version: null, repository: null, listed: false, logo: null }
 });
 
 const template = (name: string, source: TemplateSource) => Template.create({

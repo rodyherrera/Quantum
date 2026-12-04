@@ -49,7 +49,10 @@ export interface TemplateSpec{
 
 /* What the catalogue knows about a template beyond what installs it. */
 export interface TemplateCatalogue{
-    /* The app it installs; the variants of one app (alone, with Postgres, with workers) share it. */
+    /*
+     * The app it installs, which the variants of one app (alone, with Postgres, with workers) share:
+     * awesome-selfhosted's name for it, or else its GitHub repository, or else the template's name.
+     */
     app: string;
     tags: string[];
     stars: number;
@@ -58,6 +61,8 @@ export interface TemplateCatalogue{
     repository: string | null;
     /* Whether awesome-selfhosted lists the app, which is where the tags, stars and license come from. */
     listed: boolean;
+    /* Dokploy's own logo for it, which is always there: what to show when awesome-selfhosted's icon is not. */
+    logo: string | null;
 }
 
 export type TemplateInputType = 'string' | 'number' | 'boolean' | 'secret';

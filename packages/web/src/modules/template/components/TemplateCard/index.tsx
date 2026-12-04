@@ -7,13 +7,16 @@ const Pill = ({ children, grow = false }: { children: string; grow?: boolean }) 
     <span className={`${grow ? 'min-w-0' : 'shrink-0'} truncate rounded-full border border-separator px-2 py-px text-[0.6875rem] text-muted`}>{children}</span>
 );
 
-export const TemplateLogo = ({ group }: { group: Pick<TemplateGroup, 'icon' | 'name'> }) => {
-    const [failed, setFailed] = useState(false);
+/* The app's icon, else Dokploy's logo when the icon does not load, else its initial. */
+export const TemplateLogo = ({ group }: { group: Pick<TemplateGroup, 'icon' | 'logo' | 'name'> }) => {
+    const sources = [...new Set([group.icon, group.logo].filter((source): source is string => source !== null))];
+    const [failed, setFailed] = useState(0);
+    const source = sources[failed];
 
     return (
         <span aria-hidden='true' className='grid size-8 shrink-0 place-items-center overflow-hidden rounded-[0.4375rem] border border-separator bg-surface-tertiary font-semibold text-muted'>
-            {group.icon !== null && !failed
-                ? <img src={group.icon} alt='' loading='lazy' referrerPolicy='no-referrer' onError={() => setFailed(true)} className='size-5 object-contain' />
+            {source !== undefined
+                ? <img key={source} src={source} alt='' loading='lazy' referrerPolicy='no-referrer' onError={() => setFailed(failed + 1)} className='size-5 object-contain' />
                 : group.name.charAt(0).toUpperCase()}
         </span>
     );
