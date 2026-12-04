@@ -108,10 +108,10 @@ An application is one of:
 ![Template catalogue](/screenshots/templates.png)
 
 **Applications** groups them by state (deploying, failed, running, stopped), with a tab per kind,
-and shows each one's internal address; the published ports are on the application itself. Every
-application has **Logs**, a **Shell** into the container and **Environment** variables, with
-**Start**, **Stop**, **Restart** and **Redeploy** at the top of its page; repositories and stacks list
-their status, source and ports on the right. Variables save automatically and apply on **Redeploy**.
+and shows each one's internal address; the published ports are on the application itself.
+Repositories and stacks have **Logs**, a **Shell** into the container and **Environment** variables,
+with **Start**, **Stop**, **Restart** and **Redeploy** in the bar of their **Overview**, and their
+status, source and ports beside its charts. Variables save automatically and apply on **Redeploy**.
 
 ![A stack's page: every service with its image, internal address and published ports](/screenshots/services.png)
 ![Logs, one service at a time](/screenshots/logs.png)
@@ -168,11 +168,11 @@ well. The IP is refreshed when a container is recreated, so copy it again after 
 
 ### Metrics, usage and events
 
-![Metrics of one container: CPU, memory, network and processes](/screenshots/metrics.png)
-
-**Metrics** shows one container at a time, whether a repository, a database or a single service of
-a stack: CPU, memory, network in and out since it started and the processes running inside, with the
-recent samples charted. Network is charted as the traffic between two samples.
+Every application opens on its **Overview**: its status, then its CPU, memory and network over the
+last 15 minutes, hour, 6 hours or 24 hours, next to its properties. Network is charted as traffic
+per second. A repository adds its latest deployments, and a database its connection string and its
+backups, each one a click from being restored. A stack charts its services added up, and lists what
+each service uses on its own; picking one charts that service alone.
 
 ![Usage: transfer, CPU and peak memory per project over a time window](/screenshots/usage.png)
 

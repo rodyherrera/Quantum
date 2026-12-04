@@ -66,7 +66,7 @@ describe('stack overview', () => {
         const asked = capturedRequests.map((request) => request.url).find((url) => url.includes('/metric/install/4'));
         expect(asked).toContain('minutes=60');
 
-        const rows = [...container.querySelectorAll('a[aria-label^="Logs of"]')].map((link) => link.parentElement?.textContent ?? '');
+        const rows = [...container.querySelectorAll('a[aria-label^="Chart "]')].map((link) => link.parentElement?.textContent ?? '');
         expect(rows).toHaveLength(2);
         expect(rows[0]).toContain('web');
         expect(rows[0]).toContain('28%');
@@ -77,5 +77,33 @@ describe('stack overview', () => {
         expect(text).toContain('CPU30%');
         expect(text).toContain('Memory320.0 MB');
         expect(container.querySelector('a[href="/installs/4/logs?service=web"]')).not.toBeNull();
+    });
+
+    it('charts one service alone when the address names it, and its row takes the whole stack back', async () => {
+        routeFetch({ 'GET /metric/install/4': [200, { data: SERIES }] });
+
+        container = document.createElement('div');
+        document.body.appendChild(container);
+        root = createRoot(container);
+        await act(async () => { root?.render(<MemoryRouter initialEntries={['/installs/4/overview?service=redis']}><InstallOverview /></MemoryRouter>); });
+        await settle();
+
+        const asked = capturedRequests.map((request) => new URL(request.url)).find((url) => url.pathname === '/metric/install/4');
+        expect(asked?.searchParams.get('service')).toBe('redis');
+        expect(container.querySelector('a[aria-label="Chart the whole stack"]')?.parentElement?.textContent).toContain('redis');
+        expect(container.querySelector('a[aria-label="Chart web on its own"]')).not.toBeNull();
+    });
+
+    it('charts the whole stack when the address names a service it does not have', async () => {
+        routeFetch({ 'GET /metric/install/4': [200, { data: SERIES }] });
+
+        container = document.createElement('div');
+        document.body.appendChild(container);
+        root = createRoot(container);
+        await act(async () => { root?.render(<MemoryRouter initialEntries={['/installs/4/overview?service=cron']}><InstallOverview /></MemoryRouter>); });
+        await settle();
+
+        const asked = capturedRequests.map((request) => new URL(request.url)).find((url) => url.pathname === '/metric/install/4');
+        expect(asked?.searchParams.has('service')).toBe(false);
     });
 });
