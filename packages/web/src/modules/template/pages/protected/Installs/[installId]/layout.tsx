@@ -8,7 +8,6 @@ import { Button } from '@heroui/react';
 import PageBar from '@/shared/components/layout/PageBar';
 import DetailView from '@/shared/components/detail/DetailView';
 import DetailHeader from '@/shared/components/detail/DetailHeader';
-import TabNav from '@/shared/components/detail/TabNav';
 import Property, { PropertyGroup } from '@/shared/components/detail/Property';
 import ErrorState from '@/shared/components/ErrorState';
 import CenterState from '@/shared/components/CenterState';
@@ -23,23 +22,11 @@ import { installStatusColor, installStatusLabel, isInstallRunning, isInstallTran
 import { deployTriggerLabel } from '@/modules/template/utils/deploy-trigger';
 import { templateCopy as copy } from '@/modules/template/utils/error-messages';
 import { formatDate } from '@/shared/utils/format-date';
-import type { TabNavItem } from '@/shared/components/detail/TabNav';
 import type { TemplateInstall } from '@quantum/contracts/modules/template/domain';
 import type { TemplateInstallOperation } from '@quantum/contracts/modules/template/http';
 
 /* Before the stack loads its project is unknown, so the trail stops at Applications. */
 const LOADING_TRAIL = [{ label: 'Applications', to: '/applications' }];
-
-const tabsFor = (install: TemplateInstall): TabNavItem[] => [
-    { label: 'Services', to: 'services', count: install.services.length },
-    { label: 'Logs', to: 'logs' },
-    { label: 'Shell', to: 'shell' },
-    { label: 'Environment', to: 'environment' },
-    ...(install.compose === null ? [] : [
-        { label: 'Compose', to: 'compose' },
-        { label: 'Settings', to: 'settings' }
-    ])
-];
 
 const sourceLabel = (install: TemplateInstall): string => {
     if(install.source !== null) return `${install.source.owner}/${install.source.repo}`;
@@ -216,7 +203,6 @@ const InstallLayout = () => {
                         onRename={(name) => rename.run({ body: { name } })}
                     />
                 )}
-                tabs={<TabNav label='Install' items={tabsFor(install.data)} />}
                 rail={<InstallProperties install={install.data} />}
             >
                 <Outlet context={install.data} />

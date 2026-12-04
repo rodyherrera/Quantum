@@ -1,3 +1,5 @@
+import PageBody from '@/shared/components/layout/PageBody';
+import RepositoryBar from '@/modules/repository/components/RepositoryBar';
 import { useState } from 'react';
 import { useQuery } from '@pollium/readable-react/query/useQuery';
 import { useMutation } from '@pollium/readable-react/query/useMutation';
@@ -231,4 +233,14 @@ const Deployments = () => {
     );
 };
 
-export default Deployments;
+/* Each repository page draws its own bar, since the sections moved to the sidebar. */
+const DeploymentsPage = () => (
+    <>
+        <RepositoryBar title='Deployments' />
+        <PageBody fill>
+            <Deployments />
+        </PageBody>
+    </>
+);
+
+export default DeploymentsPage;
