@@ -318,7 +318,8 @@ export default class TemplateHandler{
     ): Promise<DockerContainer>{
         const volumes = (spec.volumes ?? []).map((volume) => ({
             containerPath: volume.path,
-            mode: volume.mode === 'ro' ? 'ro' as const : 'rw' as const
+            mode: volume.mode === 'ro' ? 'ro' as const : 'rw' as const,
+            source: volume.source
         }));
 
         const containerName = `install-${install.id}-${name}`;
