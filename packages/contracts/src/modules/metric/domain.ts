@@ -27,3 +27,23 @@ export interface MonitoredContainer{
     app: string;
     service: string | null;
 }
+
+/* One slice of a window: averages for the gauges, per-second rates for the counters. */
+export interface MetricPoint{
+    ts: string;
+    cpuPercent: number;
+    memUsage: number;
+    memLimit: number;
+    rxRate: number;
+    txRate: number;
+    pids: number;
+    /* How many samples fell in the slice; none means the container reported nothing then. */
+    samples: number;
+}
+
+/* A container's usage over a window, cut into even slices; received and sent are the window's totals. */
+export interface MetricSeries{
+    points: MetricPoint[];
+    received: number;
+    sent: number;
+}
