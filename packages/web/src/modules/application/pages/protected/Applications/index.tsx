@@ -14,6 +14,7 @@ import ApplicationsHeader from '@/modules/application/components/ApplicationsHea
 import ApplicationsFilters from '@/modules/application/components/ApplicationsFilters';
 import ApplicationsList from '@/modules/application/components/ApplicationsList';
 import ConnectionStringField from '@/modules/database/components/ConnectionStringField';
+import { ENGINE_LABEL } from '@/modules/database/utils/engine';
 import DeleteRepositoryDialog from '@/modules/repository/components/DeleteRepositoryDialog';
 import { useQuery } from '@pollium/readable-react/query/useQuery';
 import { useMutation } from '@pollium/readable-react/query/useMutation';
@@ -31,13 +32,6 @@ import type { Database } from '@quantum/contracts/modules/database/domain';
 import type { Repository } from '@quantum/contracts/modules/repository/domain';
 import type { TemplateInstall } from '@quantum/contracts/modules/template/domain';
 
-const ENGINE_LABEL: Record<DatabaseEngine, string> = {
-    [DatabaseEngine.Postgres]: 'PostgreSQL',
-    [DatabaseEngine.Mysql]: 'MySQL',
-    [DatabaseEngine.Mariadb]: 'MariaDB',
-    [DatabaseEngine.Mongodb]: 'MongoDB',
-    [DatabaseEngine.Redis]: 'Redis'
-};
 
 const ENGINES = Object.values(DatabaseEngine);
 

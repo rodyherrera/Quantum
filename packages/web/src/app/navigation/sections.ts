@@ -1,5 +1,4 @@
 import {
-    Activity,
     AppWindow,
     ArrowLeft,
     Building2,
@@ -26,7 +25,6 @@ export const navGroups: NavGroup[] = [
     {
         heading: 'Observe',
         items: [
-            { label: 'Metrics', to: '/metrics', icon: Activity },
             { label: 'Usage', to: '/usage', icon: Gauge },
             { label: 'Events', to: '/events', icon: Inbox }
         ]

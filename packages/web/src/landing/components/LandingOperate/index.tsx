@@ -23,7 +23,7 @@ const LandingOperate = () => (
                 body={<GuideText text='Variables per service. They save as you type and apply on Redeploy, and a `.env` in the repository is imported on the first clone.' />}
             />
 
-            <FeatureCell icon={Activity} title='Metrics' body='CPU, memory, network and processes for every container, with the recent samples charted.'>
+            <FeatureCell icon={Activity} title='Metrics' body='Every app opens on its CPU, memory and network over the last hour or day, and a stack on its services added up or one at a time.'>
                 <OperateMetrics />
             </FeatureCell>
 
