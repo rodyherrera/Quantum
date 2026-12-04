@@ -64,6 +64,16 @@ export default class DatabaseService{
         return database;
     }
 
+    /* One database as the dashboard reads it, with its address on the organization's network. */
+    async get(tenant: Tenant, databaseId: number): Promise<DatabasePayload>{
+        const database = await this.getOwned(tenant, databaseId);
+        const addresses = await containerAddresses([database.containerId]);
+        return {
+            ...database.toJSON(),
+            address: database.containerId === null ? null : addresses.get(database.containerId) ?? null
+        } as unknown as DatabasePayload;
+    }
+
     async getOwned(tenant: Tenant, databaseId: number): Promise<Database>{
         const database = await Database.findOneBy({ id: databaseId });
         if(!database) throw DatabaseErrors.NotFound();

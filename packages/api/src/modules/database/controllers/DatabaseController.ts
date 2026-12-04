@@ -18,6 +18,11 @@ export default class DatabaseController extends BaseController{
         return this.#service.listForProject(tenant, projectId);
     }
 
+    @Route(databaseRoutes.get)
+    get(@OrdinalParam('id') id: number, @Tenant() tenant: Tenant){
+        return this.#service.get(tenant, id);
+    }
+
     @Route(databaseRoutes.create)
     @Status(202)
     @Middleware(RequirePermission('project:write'))
