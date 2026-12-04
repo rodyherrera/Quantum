@@ -47,3 +47,19 @@ export interface MetricSeries{
     received: number;
     sent: number;
 }
+
+/* What one service of a stack uses: its latest slice of the window, and what it moved over all of it. */
+export interface StackServiceUsage{
+    service: string;
+    kind: 'app' | 'database';
+    /* Null when the service reported nothing in the window. */
+    cpuPercent: number | null;
+    memUsage: number | null;
+    received: number;
+    sent: number;
+}
+
+/* A stack's usage as one, slice by slice, with each service's share beside it. */
+export interface StackMetricSeries extends MetricSeries{
+    services: StackServiceUsage[];
+}
