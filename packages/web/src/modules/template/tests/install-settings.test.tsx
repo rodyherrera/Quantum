@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
 import InstallSettings from '@/modules/template/pages/protected/Installs/[installId]/Settings';
 import { routeFetch } from '@/shared/tests/fetch-stub';
 import { resetStores } from '@/shared/tests/store-reset';
@@ -15,8 +16,9 @@ const INSTALL: TemplateInstall = {
     createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z'
 };
 
-vi.mock('react-router-dom', () => ({
-    useParams: () => ({ installId: '4' }),
+// The page reads the stack its layout hands it; links and navigation are the real ones, inside a router.
+vi.mock('react-router-dom', async (importOriginal) => ({
+    ...await importOriginal<typeof import('react-router-dom')>(),
     useOutletContext: () => INSTALL
 }));
 
@@ -40,7 +42,7 @@ describe('stack settings', () => {
         container = document.createElement('div');
         document.body.appendChild(container);
         root = createRoot(container);
-        await act(async () => { root?.render(<InstallSettings />); });
+        await act(async () => { root?.render(<MemoryRouter><InstallSettings /></MemoryRouter>); });
         await settle();
 
         expect(container.textContent).toContain('pollium/learn');
@@ -57,7 +59,7 @@ describe('stack settings', () => {
         container = document.createElement('div');
         document.body.appendChild(container);
         root = createRoot(container);
-        await act(async () => { root?.render(<InstallSettings />); });
+        await act(async () => { root?.render(<MemoryRouter><InstallSettings /></MemoryRouter>); });
         await settle();
 
         const valueOf = (value: string) => [...(container?.querySelectorAll('input') ?? [])].find((input) => input.value === value);

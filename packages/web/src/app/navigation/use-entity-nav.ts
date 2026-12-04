@@ -36,14 +36,13 @@ const repositoryItems = (id: string): NavGroup => ({
 
 const installItems = (id: string, compose: boolean): NavGroup => ({
     items: [
+        { label: 'Overview', to: `/installs/${id}/overview`, icon: LayoutDashboard },
         { label: 'Services', to: `/installs/${id}/services`, icon: Boxes },
+        { label: 'Environment', to: `/installs/${id}/environment`, icon: Braces },
         { label: 'Logs', to: `/installs/${id}/logs`, icon: ScrollText },
         { label: 'Shell', to: `/installs/${id}/shell`, icon: SquareTerminal },
-        { label: 'Environment', to: `/installs/${id}/environment`, icon: Braces },
-        ...(compose ? [
-            { label: 'Compose', to: `/installs/${id}/compose`, icon: FileCode2 },
-            { label: 'Settings', to: `/installs/${id}/settings`, icon: SlidersHorizontal }
-        ] : [])
+        ...(compose ? [{ label: 'Compose', to: `/installs/${id}/compose`, icon: FileCode2 }] : []),
+        { label: 'Settings', to: `/installs/${id}/settings`, icon: SlidersHorizontal }
     ]
 });
 
@@ -73,7 +72,7 @@ export const useEntityNav = (): EntityNav | null => {
             .map((entry) => ({ key: `repository-${entry.id}`, label: entry.alias, to: `/repositories/${entry.id}/overview` })),
         ...(installs.data ?? [])
             .filter((entry) => String(entry.id) !== installId)
-            .map((entry) => ({ key: `install-${entry.id}`, label: entry.name, to: `/installs/${entry.id}/services` }))
+            .map((entry) => ({ key: `install-${entry.id}`, label: entry.name, to: `/installs/${entry.id}/overview` }))
     ].sort((a, b) => a.label.localeCompare(b.label));
 
     const items = repositoryId !== undefined

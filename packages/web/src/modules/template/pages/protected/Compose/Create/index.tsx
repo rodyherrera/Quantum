@@ -180,7 +180,7 @@ const SourceForm = ({ repository, onBack, projects, projectsLoading, projectId, 
         const variables = Object.fromEntries(Object.entries(values).filter(([, value]) => value.trim() !== ''));
         const body = { name: name.trim(), owner: repository.owner, repo: repository.name, branch, composePath: chosen, deployOn, variables };
         const created = await deploy.run({ path: { projectId }, body }).then((install) => install, () => null);
-        if(created !== null) navigate(`/installs/${created.id}/services`);
+        if(created !== null) navigate(`/installs/${created.id}/overview`);
     };
 
     return (

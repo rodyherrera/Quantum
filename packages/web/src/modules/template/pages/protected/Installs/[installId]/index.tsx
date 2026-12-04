@@ -1,5 +1,5 @@
 import { Navigate } from 'react-router-dom';
 
-const InstallIndex = () => <Navigate to='services' replace />;
+const InstallIndex = () => <Navigate to='overview' replace />;
 
 export default InstallIndex;
