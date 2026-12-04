@@ -178,7 +178,8 @@ export const convertBlueprint = ({ compose, toml }: BlueprintFiles): BlueprintRe
         if(raw.some((service) => service.network_mode === 'host')) return { ok: false, reason: 'host-network' };
         if(raw.some(bindsHost)) return { ok: false, reason: 'bind-mount' };
 
-        const spec = composeToSpec(interpolated);
+        // A public blueprint never binds the host, whatever this install allows the stacks people write.
+        const spec = composeToSpec(interpolated, { allowHostBinds: false });
         const stray = strayPlaceholder(spec);
         if(stray !== undefined) return { ok: false, reason: stray };
 

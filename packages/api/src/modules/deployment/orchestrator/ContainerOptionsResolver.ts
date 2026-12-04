@@ -1,4 +1,5 @@
 import Dockerode from 'dockerode';
+import { statSync } from 'node:fs';
 import { getDockerHost } from './DockerHost';
 import DockerContainer from '@/modules/docker/models/DockerContainer';
 import DockerImage from '@/modules/docker/models/DockerImage';
@@ -8,6 +9,8 @@ import PortBinding from '@/modules/docker/models/PortBinding';
 import { namedVolume } from '@/modules/docker/services/containerVolume';
 import { containerEnvironment } from './containerEnvironment';
 import type { ContainerOverrides } from './ContainerOps';
+
+const DOCKER_SOCK = '/var/run/docker.sock';
 
 export default class ContainerOptionsResolver{
     constructor(private container: DockerContainer){}
@@ -35,7 +38,8 @@ export default class ContainerOptionsResolver{
                 Binds: binds,
                 Mounts: mounts,
                 NetworkMode: networkName,
-                RestartPolicy: { Name: 'always' }
+                RestartPolicy: { Name: 'always' },
+                GroupAdd: this.#dockerGroup()
             }
         };
         if(overrides.cmd !== undefined && overrides.cmd.length > 0) options.Cmd = [...overrides.cmd];
@@ -101,5 +105,14 @@ export default class ContainerOptionsResolver{
         if(!this.container.isRepositoryContainer) return undefined;
         if(!this.container.storagePath) throw new Error('Container::StoragePath::Required');
         return [`${this.container.storagePath}:/app:rw`];
+    }
+
+    #dockerGroup(): string[] | undefined{
+        if(!this.container.volumes.some((volume) => volume.source === DOCKER_SOCK)) return undefined;
+        try{
+            return [String(statSync(DOCKER_SOCK).gid)];
+        }catch{
+            return undefined;
+        }
     }
 }
