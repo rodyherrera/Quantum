@@ -162,7 +162,8 @@ describe('buildCatalogue', () => {
         expect(listed.skipped).toEqual({ 'bind-mount': 1 });
         expect(listed.entries).toHaveLength(1);
         expect(listed.entries[0]).toMatchObject({ slug: 'n8n', description: 'Workflow automation.', catalogue: { app: 'n8n', tags: ['Automation'], stars: 9, listed: true } });
-        expect(unlisted.entries[0]).toMatchObject({ description: 'Automates things.', catalogue: { tags: ['Automation'], stars: 0, listed: false } });
+        expect(unlisted.entries[0]).toMatchObject({ description: 'Automates things.', catalogue: { app: 'n8n-io/n8n', tags: ['Automation'], stars: 0, listed: false } });
         expect(unlisted.entries[0]!.icon).toContain('/blueprints/n8n/n8n.png');
+        expect(listed.entries[0]!.catalogue.logo).toBe(unlisted.entries[0]!.icon);
     });
 });
