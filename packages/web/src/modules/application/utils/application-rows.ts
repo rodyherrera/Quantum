@@ -110,10 +110,10 @@ export const groupRows = (rows: Row[]): RowGroup[] =>
         .map((state) => ({ state, rows: rows.filter((row) => stateOf(row) === state) }))
         .filter((group) => group.rows.length > 0);
 
-export const linkOf = (row: Row): string | undefined => {
+export const linkOf = (row: Row): string => {
     if(row.kind === 'app') return `/repositories/${row.repository.id}/overview`;
     if(row.kind === 'install') return `/installs/${row.install.id}/overview`;
-    return undefined;
+    return `/databases/${row.database.id}/overview`;
 };
 
 const primaryService = (install: TemplateInstall): TemplateInstallService | undefined =>

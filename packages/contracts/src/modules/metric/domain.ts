@@ -19,15 +19,6 @@ export interface Metric extends BaseEntity{
     ts: string;
 }
 
-export type MonitoredContainerKind = 'repository' | 'database' | 'stack' | 'workspace';
-
-export interface MonitoredContainer{
-    containerId: number;
-    kind: MonitoredContainerKind;
-    app: string;
-    service: string | null;
-}
-
 /* One slice of a window: averages for the gauges, per-second rates for the counters. */
 export interface MetricPoint{
     ts: string;
