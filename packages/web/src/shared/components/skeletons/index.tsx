@@ -89,22 +89,6 @@ export const DetailSkeleton = ({ actions = 4, tabs = 4 }: DetailSkeletonProps) =
     </Loading>
 );
 
-/* The header of an entity page while its entity loads; the tab below it loads at the same time. */
-export const DetailHeaderSkeleton = ({ actions = 1 }: { actions?: number }) => (
-    <Loading className='flex flex-wrap items-start justify-between gap-4 px-5 pt-6 sm:px-7'>
-        <Skeleton className='h-6 w-56 max-w-full' />
-        <div className='flex gap-1.5'>
-            {Array.from({ length: actions }, (_, index) => <Skeleton key={index} className='h-8 w-20' />)}
-        </div>
-    </Loading>
-);
-
-export const DetailRailSkeleton = () => (
-    <Loading className='flex flex-col gap-3 pt-6'>
-        {Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className={cn('h-3', WIDTHS[index % WIDTHS.length])} />)}
-    </Loading>
-);
-
 interface FieldsSkeletonProps{
     rows?: number;
     className?: string;
@@ -154,21 +138,18 @@ export const BoardSkeleton = ({ stats = 4 }: BoardSkeletonProps) => (
     </div>
 );
 
-export const SplitSkeleton = () => (
-    <Loading className='flex min-h-0 flex-1 flex-col lg:flex-row'>
-        <div className='flex w-full shrink-0 flex-col gap-1 border-b border-separator p-2.5 lg:w-[20.625rem] lg:border-b-0 lg:border-r'>
-            <Skeleton className='mb-2 h-8 w-full' />
-            {Array.from({ length: 9 }, (_, index) => (
-                <div key={index} className='flex flex-col gap-1.5 px-2.5 py-2'>
+/* A grid of cards, as the template catalogue lays its apps out. */
+export const CardsSkeleton = ({ cards = 9 }: { cards?: number }) => (
+    <Loading className='grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-3'>
+        {Array.from({ length: cards }, (_, index) => (
+            <div key={index} className='flex flex-col gap-3 rounded-lg border border-separator p-3.5'>
+                <div className='flex items-center gap-2.5'>
+                    <Skeleton className='size-8' />
                     <Skeleton className={cn('h-3', WIDTHS[index % WIDTHS.length])} />
-                    <Skeleton className='h-2.5 w-4/5' />
                 </div>
-            ))}
-        </div>
-        <div className='flex-1 px-9 pt-8'>
-            <Skeleton className='h-7 w-56 max-w-full' />
-            <Skeleton className='mt-3 h-3.5 w-full max-w-lg' />
-            <Skeleton className='mt-6 h-9 w-28' />
-        </div>
+                <Skeleton className='h-2.5 w-full' />
+                <Skeleton className='h-2.5 w-3/5' />
+            </div>
+        ))}
     </Loading>
 );

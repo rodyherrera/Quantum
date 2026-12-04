@@ -4,6 +4,7 @@ import { buildHandlerMap } from './HandlerRegistry';
 import OrchestratorService from './OrchestratorService';
 import { backfillContainerProjects } from './containerProjects';
 import { config } from '@/shared/config';
+import { scheduleCatalogueSync } from '@/modules/template/services/catalogue/syncCatalogue';
 
 let runner: JobRunner | null = null;
 const timers: NodeJS.Timeout[] = [];
@@ -37,6 +38,9 @@ export const startOrchestrator = (): void => {
     if(process.env.METRICS_ENABLED !== 'false'){
         schedule(interval('METRICS_INTERVAL_MS', 20000), () => orchestrator.metricsSample(), 'metrics');
     }
+    if(process.env.CATALOGUE_SYNC_ENABLED !== 'false'){
+        scheduleCatalogueSync(timers, interval('CATALOGUE_SYNC_INTERVAL_MS', 24 * 60 * 60 * 1000));
+    }
 
     logger.info('orchestrator started', { scope: 'orchestrator' });
 };
@@ -44,6 +48,6 @@ export const startOrchestrator = (): void => {
 export const stopOrchestrator = (): void => {
     runner?.stop();
     runner = null;
-    for(const timer of timers) clearInterval(timer);
+    for(const timer of timers) clearTimeout(timer);
     timers.length = 0;
 };

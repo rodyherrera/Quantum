@@ -1,7 +1,7 @@
 import { Entity, Column, Index } from 'typeorm';
 import BaseModel from '@/shared/models/BaseModel';
 import { TemplateSource } from '@quantum/contracts/modules/template/domain';
-import type { InputDef, TemplateSpec } from '@quantum/contracts/modules/template/domain';
+import type { InputDef, TemplateCatalogue, TemplateSpec } from '@quantum/contracts/modules/template/domain';
 
 @Entity()
 @Index(['slug'], { unique: true })
@@ -32,4 +32,7 @@ export default class Template extends BaseModel{
 
     @Column({ type: 'simple-json', default: [] })
     inputsSchema!: InputDef[];
+
+    @Column({ type: 'simple-json', nullable: true })
+    catalogue!: TemplateCatalogue | null;
 }
