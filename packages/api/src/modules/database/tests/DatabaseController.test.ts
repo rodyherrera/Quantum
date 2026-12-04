@@ -172,6 +172,23 @@ describe('database', () => {
         expectError(res, 403, 'Database::Forbidden:Project');
     });
 
+    it('reads one database with its secrets hidden, and forbids it to another organization', async () => {
+        const { user, project } = await seed.orgContext();
+        const outsider = await seed.orgContext();
+        const created = await createDatabase(user.id, project.id, 'ledger');
+
+        const res = await request(ctx.app, databaseRoutes.get, { as: user.id, params: { id: created.data().id } });
+        const foreign = await request(ctx.app, databaseRoutes.get, { as: outsider.user.id, params: { id: created.data().id } });
+
+        expect(res.status).toBe(200);
+        expect(res.data()).toMatchObject({ name: 'ledger', engine: DatabaseEngine.Postgres, address: null });
+        expect(res.json()).not.toHaveProperty('data.credentialsEnc');
+        expect(res.json()).not.toHaveProperty('data.connectionStringEnc');
+        expectError(foreign, 403, 'Database::Forbidden');
+
+        await flushEvents();
+    });
+
     it('returns a connection string built from the generated credentials', async () => {
         const { user, project } = await seed.orgContext();
         const created = await createDatabase(user.id, project.id, 'billing');

@@ -1,8 +1,3 @@
-export interface MetricQuery{
-    limit?: number;
-    minutes?: number;
-}
-
 export interface MetricSeriesQuery{
     /**
      * @type uint
@@ -17,4 +12,14 @@ export interface MetricSeriesQuery{
      * @maximum 120
      */
     points?: number;
+}
+
+export interface StackSeriesQuery extends MetricSeriesQuery{
+    /**
+     * One service of the stack on its own, instead of all of them added up.
+     *
+     * @minLength 1
+     * @maxLength 128
+     */
+    service?: string;
 }
