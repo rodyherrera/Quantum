@@ -9,15 +9,17 @@ const LAYOUT = {
 
 interface BoardSplitProps{
     layout?: keyof typeof LAYOUT;
+    className?: string;
     children: ReactNode;
 }
 
 /* Board sections side by side, separated by a vertical hairline; stacked on narrow screens. */
-const BoardSplit = ({ layout = 'halves', children }: BoardSplitProps) => (
+const BoardSplit = ({ layout = 'halves', className, children }: BoardSplitProps) => (
     <div
         className={cn(
             'grid border-b border-separator [&>section]:border-b-0 [&>section+section]:border-t [&>section+section]:border-separator lg:[&>section+section]:border-l lg:[&>section+section]:border-t-0',
-            LAYOUT[layout]
+            LAYOUT[layout],
+            className
         )}
     >
         {children}

@@ -111,7 +111,7 @@ export const groupRows = (rows: Row[]): RowGroup[] =>
         .filter((group) => group.rows.length > 0);
 
 export const linkOf = (row: Row): string | undefined => {
-    if(row.kind === 'app') return `/repositories/${row.repository.id}/deployments`;
+    if(row.kind === 'app') return `/repositories/${row.repository.id}/overview`;
     if(row.kind === 'install') return `/installs/${row.install.id}/services`;
     return undefined;
 };

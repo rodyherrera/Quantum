@@ -13,6 +13,8 @@ import type { NavGroup, NavSection } from '@/shared/contracts/navigation';
 interface AppSidebarProps{
     panel: 'app' | 'settings';
     collapsed: boolean;
+    /* An open application's own sections, in place of the dashboard's. */
+    groups?: NavGroup[];
     organization: ReactNode;
     account: ReactNode;
     shortcuts?: ReactNode;
@@ -42,15 +44,15 @@ interface GroupProps{
     collapsed: boolean;
 }
 
-const Group = ({ group, collapsed }: GroupProps) => (
-    <div className='flex flex-col gap-px'>
+const Group = ({ group, collapsed, spaced = false }: GroupProps & { spaced?: boolean }) => (
+    <div className={cn('flex flex-col gap-px', spaced && 'mt-3')}>
         {group.heading !== undefined && <SidebarHeading label={group.heading} collapsed={collapsed} />}
         {group.items.map((section) => <Item key={section.to} section={section} collapsed={collapsed} />)}
     </div>
 );
 
-const AppSidebar = ({ panel, collapsed, organization, account, shortcuts }: AppSidebarProps) => {
-    const groups = panel === 'settings' ? settingsGroups : navGroups;
+const AppSidebar = ({ panel, collapsed, groups: entityGroups, organization, account, shortcuts }: AppSidebarProps) => {
+    const groups = entityGroups ?? (panel === 'settings' ? settingsGroups : navGroups);
     const openPalette = usePaletteStore((state) => state.setOpen);
 
     return (
@@ -72,8 +74,10 @@ const AppSidebar = ({ panel, collapsed, organization, account, shortcuts }: AppS
                 <SidebarToggle />
             </div>
 
-            <nav aria-label={panel === 'settings' ? 'Settings' : 'Main'} className='flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-width:none]'>
-                {groups.map((group, index) => <Group key={group.heading ?? index} group={group} collapsed={collapsed} />)}
+            <nav aria-label={entityGroups !== undefined ? 'Application' : panel === 'settings' ? 'Settings' : 'Main'} className='flex min-h-0 flex-1 flex-col overflow-y-auto [scrollbar-width:none]'>
+                {groups.map((group, index) => (
+                    <Group key={group.heading ?? index} group={group} collapsed={collapsed} spaced={entityGroups !== undefined && index > 0} />
+                ))}
                 {panel === 'app' && shortcuts}
             </nav>
 
