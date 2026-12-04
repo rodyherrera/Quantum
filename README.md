@@ -29,8 +29,12 @@ Then:
 
 1. Sign up through the dashboard. Self-signup is open until you set `REGISTRATION_DISABLED=true`
    in `.env` and run `docker compose up -d --build api`.
-2. Load the template catalogue: `docker compose exec api pnpm seed:templates`. Re-running it only
-   adds templates that are missing.
+2. The template catalogue fills itself: half a minute after the api starts, and once a day after
+   that, it imports every blueprint of [Dokploy/templates](https://github.com/Dokploy/templates)
+   that installs as it is, described by
+   [awesome-selfhosted-data](https://github.com/awesome-selfhosted/awesome-selfhosted-data).
+   `CATALOGUE_SYNC_ENABLED=false` turns it off; `CATALOGUE_SYNC_INTERVAL_MS` changes how often.
+   `docker compose exec api pnpm seed:templates` adds Quantum's own handful of templates.
 3. Create a GitHub OAuth app if you want to deploy repositories (below).
 
 `scripts/deploy.sh` never overwrites a value already set in `.env`, so updating is:

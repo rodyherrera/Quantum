@@ -59,6 +59,9 @@ importers:
       slugify:
         specifier: ^1.6.6
         version: 1.6.9
+      smol-toml:
+        specifier: 1.3.1
+        version: 1.3.1
       typeorm:
         specifier: ^1.1.0
         version: 1.1.0(ioredis@5.11.1)(pg@8.23.0)
@@ -2755,6 +2758,10 @@ packages:
   slugify@1.6.9:
     resolution: {integrity: sha512-vZ7rfeehZui7wQs438JXBckYLkIIdfHOXsaVEUMyS5fHo1483l1bMdo0EDSWYclY0yZKFOipDy4KHuKs6ssvdg==}
     engines: {node: '>=8.0.0'}
+
+  smol-toml@1.3.1:
+    resolution: {integrity: sha512-tEYNll18pPKHroYSmLLrksq233j021G0giwW7P3D24jC54pQ5W5BXMsQ/Mvw1OJCmEYDgY+lrzT+3nNUtoNfXQ==}
+    engines: {node: '>= 18'}
 
   sonic-boom@4.2.1:
     resolution: {integrity: sha512-w6AxtubXa2wTXAUsZMMWERrsIRAdrK0Sc+FUytWvYAhBJLyuI4llrMIC1DtlNSdI99EI86KZum2MMq3EAZlF9Q==}
@@ -5803,6 +5810,8 @@ snapshots:
   signal-exit@3.0.7: {}
 
   slugify@1.6.9: {}
+
+  smol-toml@1.3.1: {}
 
   sonic-boom@4.2.1:
     dependencies:

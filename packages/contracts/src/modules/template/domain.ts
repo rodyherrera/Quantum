@@ -3,7 +3,9 @@ import type { ContainerAddress } from '../docker/domain';
 
 export enum TemplateSource{
     Builtin = 'builtin',
-    Custom = 'custom'
+    Custom = 'custom',
+    /* Imported from the community catalogue (Dokploy's blueprints, described by awesome-selfhosted). */
+    Catalogue = 'catalogue'
 }
 
 export interface TemplateServicePort{
@@ -45,6 +47,19 @@ export interface TemplateSpec{
     services: Record<string, TemplateServiceSpec>;
 }
 
+/* What the catalogue knows about a template beyond what installs it. */
+export interface TemplateCatalogue{
+    /* The app it installs; the variants of one app (alone, with Postgres, with workers) share it. */
+    app: string;
+    tags: string[];
+    stars: number;
+    license: string | null;
+    version: string | null;
+    repository: string | null;
+    /* Whether awesome-selfhosted lists the app, which is where the tags, stars and license come from. */
+    listed: boolean;
+}
+
 export type TemplateInputType = 'string' | 'number' | 'boolean' | 'secret';
 
 export interface InputDef{
@@ -66,6 +81,7 @@ export interface Template extends BaseEntity{
     organizationId: number | null;
     spec: TemplateSpec;
     inputsSchema: InputDef[];
+    catalogue: TemplateCatalogue | null;
 }
 
 export enum TemplateInstallStatus{
