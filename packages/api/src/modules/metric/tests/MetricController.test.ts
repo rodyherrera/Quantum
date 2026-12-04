@@ -213,3 +213,52 @@ describe('metric series of a repository', () => {
         expectError(res, 403, 'Repository::Forbidden');
     });
 });
+
+describe('metric series of a stack', () => {
+    const seedInstall = async (organizationId: number, userId: number, projectId: number, services: { name: string; containerId: number | null }[]): Promise<TemplateInstall> => {
+        sequence += 1;
+        return TemplateInstall.create({
+            name: `stack-${sequence}`, organizationId, projectId, userId,
+            services: services.map(({ name, containerId }) => ({ name, kind: 'app' as const, image: `${name}:1`, containerId, ports: [], address: null }))
+        }).save();
+    };
+
+    it('adds up its services and keeps what each one uses', async () => {
+        const { user, org, project } = await seed.orgContext();
+        const web = await seedContainer(org.id, user.id);
+        const worker = await seedContainer(org.id, user.id);
+        const install = await seedInstall(org.id, user.id, project.id, [
+            { name: 'web', containerId: web.id },
+            { name: 'worker', containerId: worker.id },
+            { name: 'pending', containerId: null }
+        ]);
+        const now = Date.now();
+        await seedMetric({ organizationId: org.id, containerId: web.id, ts: new Date(now - 20_000), cpuPercent: 10, memUsage: 100, netRx: 0, netTx: 0 });
+        await seedMetric({ organizationId: org.id, containerId: web.id, ts: new Date(now - 10_000), cpuPercent: 20, memUsage: 300, netRx: 800, netTx: 200 });
+        await seedMetric({ organizationId: org.id, containerId: worker.id, ts: new Date(now - 15_000), cpuPercent: 5, memUsage: 50, netRx: 0, netTx: 0 });
+
+        const res = await request(ctx.app, metricRoutes.byInstall, { as: user.id, params: { id: install.id }, query: { minutes: 1, points: 1 } });
+
+        expect(res.status).toBe(200);
+        const series = res.data();
+        expect(series.points).toHaveLength(1);
+        expect(series.points[0]).toMatchObject({ cpuPercent: 20, memUsage: 250, samples: 3 });
+        expect(series.received).toBe(800);
+        expect(series.sent).toBe(200);
+        expect(series.services).toEqual([
+            { service: 'web', kind: 'app', cpuPercent: 15, memUsage: 200, received: 800, sent: 200 },
+            { service: 'worker', kind: 'app', cpuPercent: 5, memUsage: 50, received: 0, sent: 0 },
+            { service: 'pending', kind: 'app', cpuPercent: null, memUsage: null, received: 0, sent: 0 }
+        ]);
+    });
+
+    it('answers 404 for a stack of a foreign organization', async () => {
+        const owner = await seed.orgContext();
+        const outsider = await seed.orgContext();
+        const install = await seedInstall(owner.org.id, owner.user.id, owner.project.id, []);
+
+        const res = await request(ctx.app, metricRoutes.byInstall, { as: outsider.user.id, params: { id: install.id } });
+
+        expectError(res, 404, 'TemplateInstall::NotFound');
+    });
+});

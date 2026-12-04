@@ -59,6 +59,7 @@ const rowActions = (row: Row, handlers: RowActionHandlers) => {
         ...(install.compose === null ? [] : [
             <Dropdown.Item key='compose' onAction={() => handlers.onNavigate(`/installs/${install.id}/compose`)}>Compose</Dropdown.Item>
         ]),
+        <Dropdown.Item key='settings' onAction={() => handlers.onNavigate(`/installs/${install.id}/settings`)}>Settings</Dropdown.Item>,
         <Dropdown.Item key='start' isDisabled={running || busy} onAction={() => handlers.onOperateInstall(install, 'start')}>Start</Dropdown.Item>,
         <Dropdown.Item key='stop' isDisabled={!running || busy} onAction={() => handlers.onOperateInstall(install, 'stop')}>Stop</Dropdown.Item>,
         <Dropdown.Item key='restart' isDisabled={busy} onAction={() => handlers.onOperateInstall(install, 'restart')}>Restart</Dropdown.Item>,

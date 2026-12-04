@@ -2,36 +2,37 @@ import { useOutletContext } from 'react-router-dom';
 import PageBody from '@/shared/components/layout/PageBody';
 import EmptyState from '@/shared/components/EmptyState';
 import CenterState from '@/shared/components/CenterState';
-import DeploymentProgress from '@/modules/template/components/DeploymentProgress';
+import InstallBar from '@/modules/template/components/InstallBar';
 import ServicesTable from '@/modules/template/components/ServicesTable';
 import { isInstallTransient } from '@/modules/template/utils/install-status';
 import { usePublicHost } from '@/shared/hooks/use-public-host';
-import { TemplateInstallStatus } from '@quantum/contracts/modules/template/domain';
 import type { TemplateInstall } from '@quantum/contracts/modules/template/domain';
 
+/* Every service of the stack with its image, internal address and published ports. */
 const InstallServices = () => {
     const install = useOutletContext<TemplateInstall>();
     const host = usePublicHost();
 
-    const deploying = isInstallTransient(install.status);
-    const showProgress = deploying || install.status === TemplateInstallStatus.Error;
-
     return (
-        <PageBody fill className='gap-5'>
-            {showProgress && <DeploymentProgress installId={install.id} active={deploying} />}
+        <>
+            <InstallBar title='Services' />
 
-            {install.services.length > 0 && <ServicesTable host={host} services={install.services} />}
-
-            {install.services.length === 0 && !deploying && (
-                <CenterState>
+            {install.services.length > 0 ? (
+                <PageBody fill>
+                    <ServicesTable host={host} services={install.services} />
+                </PageBody>
+            ) : (
+                <CenterState className='flex-1 py-10'>
                     <EmptyState
                         title='No services yet'
-                        description='The services of this stack appear here once it has been provisioned.'
+                        description={isInstallTransient(install.status)
+                            ? 'They appear here once the stack has been provisioned. Follow the progress under Overview.'
+                            : 'The services of this stack appear here once it has been provisioned.'}
                         compact
                     />
                 </CenterState>
             )}
-        </PageBody>
+        </>
     );
 };
 

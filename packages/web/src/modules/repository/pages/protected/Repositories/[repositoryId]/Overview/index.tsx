@@ -7,15 +7,15 @@ import StatBand from '@/shared/components/StatBand';
 import StatTile from '@/shared/components/StatTile';
 import StatusText from '@/shared/components/StatusText';
 import InlineError from '@/shared/components/InlineError';
-import BarChart from '@/shared/components/board/BarChart';
 import BoardSection from '@/shared/components/board/BoardSection';
-import BoardSplit from '@/shared/components/board/BoardSplit';
 import ListRow from '@/shared/components/list/ListRow';
 import Segmented from '@/shared/components/layout/Segmented';
 import { BoardSkeleton } from '@/shared/components/skeletons';
 import WorkspaceButton from '@/modules/codespace/components/WorkspaceButton';
 import RepositoryBar from '@/modules/repository/components/RepositoryBar';
 import RepositoryProperties from '@/modules/repository/components/RepositoryProperties';
+import UsageBoards from '@/modules/metric/components/UsageBoards';
+import { USAGE_POINTS, USAGE_WINDOWS, latestPoint, memoryHint, peakPoint, percent, perSecond } from '@/modules/metric/utils/usage';
 import { repositoryRoutes } from '@quantum/contracts/modules/repository/routes';
 import { deploymentRoutes } from '@quantum/contracts/modules/deployment/routes';
 import { metricRoutes } from '@quantum/contracts/modules/metric/routes';
@@ -25,23 +25,11 @@ import { deploymentStatusColor, deploymentStatusLabel } from '@/modules/reposito
 import { repositoryDetailCopy as copy } from '@/modules/repository/utils/error-messages';
 import { formatBytes } from '@/shared/utils/format-bytes';
 import { formatAgo, formatClock, formatDate } from '@/shared/utils/format-date';
-import { rate } from '@/shared/utils/format-metrics';
-import type { BarDatum } from '@/shared/components/board/BarChart';
 import type { Deployment } from '@quantum/contracts/modules/deployment/domain';
-import type { MetricPoint, MetricSeries } from '@quantum/contracts/modules/metric/domain';
+import type { MetricSeries } from '@quantum/contracts/modules/metric/domain';
 import type { Repository } from '@quantum/contracts/modules/repository/domain';
 
-const WINDOWS = [
-    { value: 15, label: '15 min' },
-    { value: 60, label: '1 hour' },
-    { value: 360, label: '6 hours' },
-    { value: 1440, label: '24 hours' }
-];
-const POINTS = 60;
 const RECENT_DEPLOYMENTS = 5;
-
-const percent = (value: number): string => `${rate(value)}%`;
-const perSecond = (bytes: number): string => `${formatBytes(bytes)}/s`;
 
 interface UsageProps{
     repository: Repository;
@@ -51,9 +39,8 @@ interface UsageProps{
 
 /* The stat band: how the app is, and what it used over the window. */
 const UsageBand = ({ repository, series, deployments }: UsageProps) => {
-    const sampled = series.points.filter((point) => point.samples > 0);
-    const latest = sampled.at(-1);
-    const peak = sampled.reduce<MetricPoint | undefined>((top, point) => (top === undefined || point.cpuPercent > top.cpuPercent ? point : top), undefined);
+    const latest = latestPoint(series);
+    const peak = peakPoint(series);
     const live = deployments[0];
 
     return (
@@ -71,53 +58,11 @@ const UsageBand = ({ repository, series, deployments }: UsageProps) => {
             <StatTile
                 label='Memory'
                 value={latest === undefined ? '—' : formatBytes(latest.memUsage)}
-                hint={latest === undefined || latest.memLimit === 0 ? 'No samples in this window' : `${percent((latest.memUsage / latest.memLimit) * 100)} of ${formatBytes(latest.memLimit)}`}
+                hint={memoryHint(latest)}
             />
             <StatTile label='Network in' value={formatBytes(series.received)} hint={latest === undefined ? 'Received in this window' : `${perSecond(latest.rxRate)} now`} />
             <StatTile label='Network out' value={formatBytes(series.sent)} hint={latest === undefined ? 'Sent in this window' : `${perSecond(latest.txRate)} now`} />
         </StatBand>
-    );
-};
-
-const NoSamples = () => (
-    <p className='flex h-[90px] items-center text-subtle'>No samples in this window. They appear once the app runs.</p>
-);
-
-/* CPU over memory and the network, with the app's properties beside them all. */
-const UsageBoards = ({ repository, series }: Pick<UsageProps, 'repository' | 'series'>) => {
-    const { points } = series;
-    const chart = (value: (point: MetricPoint) => number): BarDatum[] => points.map((point) => ({ label: formatClock(point.ts), value: value(point) }));
-    const networkTop = Math.max(0, ...points.map((point) => Math.max(point.rxRate, point.txRate)));
-    const memoryTop = Math.max(0, ...points.map((point) => point.memUsage)) * 1.25;
-    const peak = Math.max(0, ...points.map((point) => point.cpuPercent));
-    const latest = points.filter((point) => point.samples > 0).at(-1);
-
-    return (
-        <div className='grid border-b border-separator lg:grid-cols-[minmax(0,1.8fr)_minmax(17.5rem,1fr)]'>
-            <div className='min-w-0'>
-                <BoardSection title='CPU' meta={points.length === 0 ? undefined : `${points.length} slices · peak ${percent(peak)}`}>
-                    {points.length === 0 ? <NoSamples /> : <BarChart title='CPU' data={chart((point) => point.cpuPercent)} format={percent} height={170} />}
-                </BoardSection>
-
-                <BoardSplit layout='thirds' className='border-b-0'>
-                <BoardSection title='Memory' meta={latest === undefined ? undefined : `${formatBytes(latest.memUsage)} now`}>
-                    {points.length === 0 ? <NoSamples /> : <BarChart title='Memory' data={chart((point) => point.memUsage)} format={formatBytes} height={90} max={memoryTop} dense />}
-                </BoardSection>
-
-                <BoardSection title='Network in' meta='Per second'>
-                    {points.length === 0 ? <NoSamples /> : <BarChart title='Network in' data={chart((point) => point.rxRate)} format={perSecond} height={90} max={networkTop} dense />}
-                </BoardSection>
-
-                <BoardSection title='Network out' meta='Same scale as in'>
-                    {points.length === 0 ? <NoSamples /> : <BarChart title='Network out' data={chart((point) => point.txRate)} format={perSecond} height={90} max={networkTop} dense />}
-                </BoardSection>
-                </BoardSplit>
-            </div>
-
-            <section aria-label='Details' className='min-w-0 border-t border-separator px-5 pb-5 lg:border-l lg:border-t-0'>
-                <RepositoryProperties repository={repository} />
-            </section>
-        </div>
     );
 };
 
@@ -190,14 +135,14 @@ const Overview = () => {
 
     const repository = useQuery(repositoryRoutes.get, { path: { id } });
     const deployments = useQuery(deploymentRoutes.listByRepository, { path: { repositoryId: id } });
-    const series = useQuery(metricRoutes.byRepository, { path: { id }, query: { minutes, points: POINTS } }, { pollMs: 20_000 });
+    const series = useQuery(metricRoutes.byRepository, { path: { id }, query: { minutes, points: USAGE_POINTS } }, { pollMs: 20_000 });
 
     const loaded = repository.data !== null && series.data !== null;
 
     return (
         <>
             <RepositoryBar title='Overview' actions={repository.data === null ? undefined : <OverviewActions repository={repository.data} />}>
-                <Segmented label='Time window' options={WINDOWS} value={minutes} onChange={setMinutes} />
+                <Segmented label='Time window' options={USAGE_WINDOWS} value={minutes} onChange={setMinutes} />
             </RepositoryBar>
 
             {!loaded ? (
@@ -207,7 +152,7 @@ const Overview = () => {
             ) : (
                 <>
                     <UsageBand repository={repository.data!} series={series.data!} deployments={deployments.data ?? []} />
-                    <UsageBoards repository={repository.data!} series={series.data!} />
+                    <UsageBoards series={series.data!} aside={<RepositoryProperties repository={repository.data!} />} empty='No samples in this window. They appear once the app runs.' />
                     <RecentDeployments repositoryId={id} deployments={deployments.data ?? []} />
                 </>
             )}

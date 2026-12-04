@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { FieldsSkeleton } from '@/shared/components/skeletons';
 import { useOutletContext, useParams } from 'react-router-dom';
 import PageBody from '@/shared/components/layout/PageBody';
+import InstallBar from '@/modules/template/components/InstallBar';
 import ErrorState from '@/shared/components/ErrorState';
 import CenterState from '@/shared/components/CenterState';
 import EnvironmentVariablesEditor from '@/shared/components/EnvironmentVariablesEditor';
@@ -11,8 +12,7 @@ import { templateInstallRoutes } from '@quantum/contracts/modules/template/route
 import { templateCopy as copy } from '@/modules/template/utils/error-messages';
 import type { ServiceEnvironment, TemplateInstall } from '@quantum/contracts/modules/template/domain';
 
-
-const InstallEnvironment = () => {
+const EnvironmentBody = () => {
     const { installId } = useParams<{ installId: string }>();
     const id = Number(installId);
     const install = useOutletContext<TemplateInstall>();
@@ -64,5 +64,12 @@ const InstallEnvironment = () => {
         </PageBody>
     );
 };
+
+const InstallEnvironment = () => (
+    <>
+        <InstallBar title='Environment' />
+        <EnvironmentBody />
+    </>
+);
 
 export default InstallEnvironment;

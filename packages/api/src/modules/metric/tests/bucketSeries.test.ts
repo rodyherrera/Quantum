@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bucketSeries } from '../services/bucketSeries';
+import { addSlices, bucketSeries, latestSlice, sliceSamples, toSeries } from '../services/bucketSeries';
 import type { SeriesSample } from '../services/bucketSeries';
 
 const sample = (seconds: number, attributes: Partial<SeriesSample> = {}): SeriesSample => ({
@@ -39,5 +39,54 @@ describe('bucketSeries', () => {
 
     it('answers no points for no samples', () => {
         expect(bucketSeries([], window)).toEqual({ points: [], received: 0, sent: 0 });
+    });
+});
+
+describe('addSlices', () => {
+    const window = { since: 0, until: 60_000, points: 6 };
+
+    it('adds the containers of a stack slice by slice, each averaged first', () => {
+        const api = sliceSamples([sample(1, { cpuPercent: 10, memUsage: 100, memLimit: 1_000 }), sample(5, { cpuPercent: 30, memUsage: 300, memLimit: 1_000 })], window);
+        const db = sliceSamples([sample(2, { cpuPercent: 5, memUsage: 50, memLimit: 1_000, netRx: 0 }), sample(12, { netRx: 600, memLimit: 1_000 })], window);
+
+        const series = toSeries(addSlices([api, db], window.points), window);
+
+        expect(series.points[0]).toMatchObject({ cpuPercent: 25, memUsage: 250, memLimit: 1_000, samples: 3 });
+        expect(series.received).toBe(600);
+        expect(series.points[1]!.rxRate).toBe(60);
+    });
+
+    it('lines a service that started late up with the others, and starts at the first sample of any', () => {
+        const early = sliceSamples([sample(15, { cpuPercent: 10 })], window);
+        const late = sliceSamples([sample(45, { cpuPercent: 40 })], window);
+
+        const series = toSeries(addSlices([early, late], window.points), window);
+
+        expect(series.points.map((point) => point.cpuPercent)).toEqual([10, 0, 0, 40, 0]);
+    });
+
+    it('counts a container that has not reported in the slice still filling with its slice before', () => {
+        const reported = sliceSamples([sample(45, { cpuPercent: 10, memUsage: 100 }), sample(55, { cpuPercent: 12, memUsage: 120 })], window);
+        const behind = sliceSamples([sample(45, { cpuPercent: 30, memUsage: 300 })], window);
+
+        const series = toSeries(addSlices([reported, behind], window.points), window);
+
+        expect(series.points.at(-1)).toMatchObject({ cpuPercent: 42, memUsage: 420, samples: 1 });
+    });
+
+    it('leaves a slice before the last as it was, so a stopped container still shows as a gap', () => {
+        const running = sliceSamples([sample(5, { cpuPercent: 10 }), sample(15, { cpuPercent: 10 }), sample(55, { cpuPercent: 10 })], window);
+        const stopped = sliceSamples([sample(5, { cpuPercent: 20 })], window);
+
+        const series = toSeries(addSlices([running, stopped], window.points), window);
+
+        expect(series.points.map((point) => point.cpuPercent)).toEqual([30, 10, 0, 0, 0, 10]);
+    });
+
+    it('reads now as the last slice with a sample', () => {
+        const sliced = sliceSamples([sample(5, { cpuPercent: 10 }), sample(35, { cpuPercent: 20 })], window);
+
+        expect(latestSlice(sliced)?.cpu).toBe(20);
+        expect(latestSlice(sliceSamples([], window))).toBeUndefined();
     });
 });
