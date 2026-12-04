@@ -1,8 +1,8 @@
-import { get, getWithQuery } from '../../shared/routing';
+import { get } from '@pollium/readable-contracts/routing';
 import type { MetricQuery } from './http';
 import type { Metric, MonitoredContainer } from './domain';
 
 export const metricRoutes = {
     containers: get<MonitoredContainer[]>('/metric/container'),
-    byContainer: getWithQuery<MetricQuery, Metric[]>('/metric/container/:containerId')
+    byContainer: get<Metric[], MetricQuery>('/metric/container/:containerId')
 };

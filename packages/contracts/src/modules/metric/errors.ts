@@ -1,11 +1,11 @@
-import type { ErrorCode, ErrorTable } from '../../shared/errors';
+import { defineErrors, type ErrorCode } from '@pollium/readable-contracts/errors';
 
-export const MetricErrors = {
+export const MetricErrors = defineErrors({
     domain: 'Metric',
     causes: {
         NotFound: 404,
         Forbidden: 403
     }
-} as const satisfies ErrorTable;
+});
 
 export type MetricErrorCode = ErrorCode<typeof MetricErrors>;
