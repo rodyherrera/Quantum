@@ -6,6 +6,8 @@ export interface TemplateGroup{
     name: string;
     description: string | null;
     icon: string | null;
+    /* Dokploy's logo, shown when the icon does not load. */
+    logo: string | null;
     website: string | null;
     stars: number;
     license: string | null;
@@ -40,6 +42,7 @@ export const groupTemplates = (templates: Template[]): TemplateGroup[] => {
             name: first.name,
             description: first.description,
             icon: variants.find((variant) => variant.icon !== null)?.icon ?? null,
+            logo: variants.find((variant) => variant.catalogue?.logo)?.catalogue?.logo ?? null,
             website: first.website,
             stars: Math.max(0, ...variants.map((variant) => variant.catalogue?.stars ?? 0)),
             license: first.catalogue?.license ?? null,

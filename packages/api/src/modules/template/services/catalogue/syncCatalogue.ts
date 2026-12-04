@@ -4,7 +4,7 @@ import Template from '../../models/Template';
 import TemplateInstall from '../../models/TemplateInstall';
 import { TemplateSource } from '@quantum/contracts/modules/template/domain';
 import { convertBlueprint } from './blueprint';
-import { cleanTags, indexAwesome } from './awesome';
+import { cleanTags, indexAwesome, repositoryKey } from './awesome';
 import { fetchRepository, readTarball } from './tarball';
 import type { AwesomeIndex } from './awesome';
 import type { BlueprintMeta } from './blueprint';
@@ -77,22 +77,26 @@ export const buildCatalogue = (files: Map<string, Buffer>, awesome: AwesomeIndex
         }
 
         const app = awesome.find(meta.links?.github, meta.name);
+        const logo = meta.logo ? `https://raw.githubusercontent.com/${DOKPLOY.repository}/${DOKPLOY.branch}/blueprints/${id}/${meta.logo}` : null;
         entries.push({
             slug: id.toLowerCase(),
             name: meta.name,
             description: app?.description || withoutDokploy(meta.description),
-            icon: app?.icon ?? (meta.logo ? `https://raw.githubusercontent.com/${DOKPLOY.repository}/${DOKPLOY.branch}/blueprints/${id}/${meta.logo}` : null),
+            icon: app?.icon ?? logo,
             website: app?.website ?? meta.links?.website ?? null,
             spec: converted.value.spec,
             inputsSchema: converted.value.inputsSchema,
             catalogue: {
-                app: app?.name ?? meta.name,
+                // Blueprints of one repository are one app (Crawlab's master and worker, Puppetflow with Postgres)
+                // even when awesome-selfhosted does not list it to say so.
+                app: app?.name ?? repositoryKey(meta.links?.github) ?? meta.name,
                 tags: app !== undefined && app.tags.length > 0 ? app.tags.slice(0, 3) : cleanTags(meta.tags ?? []).slice(0, 2),
                 stars: app?.stars ?? 0,
                 license: app?.license ?? null,
                 version: meta.version ?? null,
                 repository: meta.links?.github ?? app?.repository ?? null,
-                listed: app !== undefined
+                listed: app !== undefined,
+                logo
             }
         });
     }
