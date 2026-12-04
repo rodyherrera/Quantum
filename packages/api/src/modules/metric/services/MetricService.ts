@@ -9,11 +9,17 @@ import TemplateInstall from '@/modules/template/models/TemplateInstall';
 import Codespace from '@/modules/codespace/models/Codespace';
 import type { FindOptionsWhere } from 'typeorm';
 import type { Tenant } from '@/modules/organization/contracts/types/fastify';
-import type { MonitoredContainer, MonitoredContainerKind } from '@quantum/contracts/modules/metric/domain';
+import { bucketSeries } from './bucketSeries';
+import type { MetricSeries, MonitoredContainer, MonitoredContainerKind } from '@quantum/contracts/modules/metric/domain';
 
 const MAX_WINDOW = 1000;
 const DEFAULT_LIMIT = 200;
 const DEFAULT_MINUTES = 60;
+const SERIES_MAX_MINUTES = 1440;
+const DEFAULT_POINTS = 60;
+const MAX_POINTS = 120;
+
+const clamp = (value: number | undefined, fallback: number, max: number): number => Math.min(Math.max(Math.trunc(Number(value) || fallback), 1), max);
 
 const KIND_ORDER: Record<MonitoredContainerKind, number> = { repository: 0, database: 1, stack: 2, workspace: 3 };
 
@@ -69,6 +75,23 @@ export default class MetricService{
         if(!container) throw MetricErrors.NotFound();
         assertOrg(tenant, container.organizationId, MetricErrors.Forbidden);
         return this.#window({ containerId }, limit, minutes);
+    }
+
+    /* A repository's usage over a window, already cut into slices, so a day costs the browser 60 points and not thousands of samples. */
+    async byRepository(repository: Repository, rawMinutes: number | undefined, rawPoints: number | undefined): Promise<MetricSeries>{
+        const minutes = clamp(rawMinutes, DEFAULT_MINUTES, SERIES_MAX_MINUTES);
+        const points = clamp(rawPoints, DEFAULT_POINTS, MAX_POINTS);
+        const container = await DockerContainer.findOneBy({ repositoryId: repository.id });
+        if(container === null) return { points: [], received: 0, sent: 0 };
+
+        const until = Date.now();
+        const since = until - minutes * 60 * 1000;
+        const samples = await Metric.find({
+            select: { ts: true, cpuPercent: true, memUsage: true, memLimit: true, netRx: true, netTx: true, pids: true },
+            where: { containerId: container.id, ts: MoreThanOrEqual(new Date(since)) },
+            order: { ts: 'ASC' }
+        });
+        return bucketSeries(samples, { since, until, points });
     }
 
     async #window(where: FindOptionsWhere<Metric>, rawLimit: number | undefined, rawMinutes: number | undefined): Promise<Metric[]>{
