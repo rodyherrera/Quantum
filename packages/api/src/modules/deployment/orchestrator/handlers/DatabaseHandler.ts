@@ -1,3 +1,4 @@
+import { logger } from '@pollium/readable/app/logger';
 import { randomBytes } from 'node:crypto';
 import Database from '@/modules/database/models/Database';
 import DatabaseService from '@/modules/database/services/DatabaseService';
@@ -6,7 +7,7 @@ import DockerImage from '@/modules/docker/models/DockerImage';
 import DockerNetwork from '@/modules/docker/models/DockerNetwork';
 import PortBinding from '@/modules/docker/models/PortBinding';
 import ActivityStepContext from '@/modules/activity/services/ActivityStepContext';
-import SecretCipher from '@/shared/services/SecretCipher';
+import { secretCipher } from '@/shared/services/SecretCipher';
 import ContainerOps from '../ContainerOps';
 import { materializeNetwork, teardownNetwork } from '../NetworkOps';
 import { allocateHostPort } from '../PortAllocator';
@@ -16,7 +17,6 @@ import { publicAddress } from '../publicAddress';
 import { DatabaseEngine, DatabaseStatus } from '@quantum/contracts/modules/database/domain';
 import { NetworkDriver, PortBindingProtocol } from '@quantum/contracts/modules/docker/domain';
 import { JobType } from '@quantum/contracts/modules/deployment/domain';
-import { logger } from '@/shared/utils/Logger';
 import type { DatabaseBackup, DatabaseCredentials } from '@quantum/contracts/modules/database/domain';
 import type Job from '../../models/Job';
 
@@ -94,7 +94,6 @@ const RUNTIMES: Record<DatabaseEngine, EngineRuntime> = {
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 export default class DatabaseHandler{
-    #cipher = new SecretCipher();
 
     async run(job: Job): Promise<void>{
         if(job.type === JobType.DbDelete){
@@ -138,7 +137,7 @@ export default class DatabaseHandler{
 
     #credentials(database: Database): DatabaseCredentials{
         if(database.credentialsEnc === null) throw new Error(`Database::Credentials::Missing::${database.id}`);
-        return JSON.parse(this.#cipher.decrypt(database.credentialsEnc)) as DatabaseCredentials;
+        return JSON.parse(secretCipher.decrypt(database.credentialsEnc)) as DatabaseCredentials;
     }
 
     async #provision(job: Job, database: Database): Promise<void>{
@@ -169,7 +168,7 @@ export default class DatabaseHandler{
                 { ...credentials, port: binding.externalPort },
                 await publicAddress()
             );
-            database.connectionStringEnc = this.#cipher.encrypt(reachable);
+            database.connectionStringEnc = secretCipher.encrypt(reachable);
             database.status = DatabaseStatus.Running;
             await database.save();
 

@@ -1,13 +1,12 @@
-import BaseController from '@/shared/controllers/BaseController';
-import { Route } from '@/shared/controllers/Route';
-import { Pagination, Query } from '@/shared/controllers/RequestParams';
-import { Middleware } from '@/shared/middlewares/Middleware';
+import BaseController, { Route } from '@pollium/readable/http/Controller';
+import { Pagination, Query } from '@pollium/readable/http/params';
+import { Middleware } from '@pollium/readable/http/middleware';
+import type { Page } from '@pollium/readable/http/params';
 import { CurrentUser } from '@/modules/auth/middlewares/CurrentUser';
 import { Tenant } from '@/modules/organization/middlewares/Tenant';
 import { TenantGuard } from '@/modules/organization/middlewares/TenantGuard';
 import ActivityService from '../services/ActivityService';
 import { activityRoutes } from '@quantum/contracts/modules/activity/routes';
-import type { Page } from '@/shared/contracts/params';
 import type { ActivityListQuery } from '@quantum/contracts/modules/activity/http';
 
 @Middleware(TenantGuard())

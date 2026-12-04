@@ -1,38 +1,21 @@
-import BaseController from '@/shared/controllers/BaseController';
-import { parseId } from '@/shared/controllers/parseId';
-import { RouteError } from '@/shared/errors/RouteError';
+import BaseController, { Route } from '@pollium/readable/http/Controller';
+import { Header, OrdinalParam, Req } from '@pollium/readable/http/params';
 import TemplateInstallService from '../services/TemplateInstallService';
+import { deliveryAnswer, readDelivery } from '@/modules/github/services/githubDelivery';
 import { templateInstallRoutes } from '@quantum/contracts/modules/template/routes';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-
-const header = (req: FastifyRequest, name: string): string | undefined => {
-    const value = req.headers[name];
-    return typeof value === 'string' ? value : undefined;
-};
+import type { FastifyRequest } from 'fastify';
 
 export default class TemplateInstallHookController extends BaseController{
     #service = new TemplateInstallService();
 
-    async register(app: FastifyInstance, prefix: string){
-        const route = templateInstallRoutes.githubHook;
-        if(!route.path.startsWith(`${prefix}/`)) throw RouteError.PrefixMismatch(route.path);
-
-        app.route({
-            method: route.method,
-            url: route.path,
-            handler: (req, reply) => this.#handle(req, reply)
-        });
-    }
-
-    async #handle(req: FastifyRequest, reply: FastifyReply){
-        const id = parseId((req.params as Record<string, string>).id);
-        const decision = await this.#service.githubHook(
-            id,
-            header(req, 'x-github-event'),
-            header(req, 'x-hub-signature-256'),
-            req.rawBody,
-            req.body
-        );
-        reply.status(decision.status).send({ data: decision.outcome });
+    @Route(templateInstallRoutes.githubHook, { body: 'stream' })
+    async receive(
+        @OrdinalParam('id') id: number,
+        @Header('x-github-event') event: string | undefined,
+        @Header('x-hub-signature-256') signature: string | undefined,
+        @Req() req: FastifyRequest
+    ){
+        const { status, outcome } = await this.#service.githubHook(id, event, signature, await readDelivery(req));
+        return deliveryAnswer(status, outcome);
     }
 }

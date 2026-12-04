@@ -1,3 +1,4 @@
+import { MetricErrors } from '@quantum/contracts/modules/metric/errors';
 import { In, MoreThanOrEqual } from 'typeorm';
 import { assertOrg } from '@/shared/tenancy';
 import Metric from '../models/Metric';
@@ -6,7 +7,6 @@ import Repository from '@/modules/repository/models/Repository';
 import Database from '@/modules/database/models/Database';
 import TemplateInstall from '@/modules/template/models/TemplateInstall';
 import Codespace from '@/modules/codespace/models/Codespace';
-import { MetricError } from '../contracts/domain/errors';
 import type { FindOptionsWhere } from 'typeorm';
 import type { Tenant } from '@/modules/organization/contracts/types/fastify';
 import type { MonitoredContainer, MonitoredContainerKind } from '@quantum/contracts/modules/metric/domain';
@@ -30,12 +30,13 @@ export default class MetricService{
         if(organizationIds.length === 0) return [];
 
         const where = { organizationId: In(organizationIds) };
+        // Only the names and container ids: an install's compose text and spec are not read for a label.
         const [containers, repositories, databases, installs, codespaces] = await Promise.all([
-            DockerContainer.find({ where }),
-            Repository.find({ where }),
-            Database.find({ where }),
-            TemplateInstall.find({ where }),
-            Codespace.find({ where })
+            DockerContainer.find({ where, select: { id: true, repositoryId: true } }),
+            Repository.find({ where, select: { id: true, name: true, alias: true } }),
+            Database.find({ where, select: { id: true, name: true, containerId: true } }),
+            TemplateInstall.find({ where, select: { id: true, name: true, services: true } }),
+            Codespace.find({ where, select: { id: true, name: true, containerId: true } })
         ]);
 
         const repositoriesById = new Map(repositories.map((repository) => [repository.id, repository]));
@@ -63,14 +64,14 @@ export default class MetricService{
             .sort(byKindThenName);
     }
 
-    async byContainer(tenant: Tenant, containerId: number, limit: string | number | undefined, minutes: string | number | undefined): Promise<Metric[]>{
+    async byContainer(tenant: Tenant, containerId: number, limit: number | undefined, minutes: number | undefined): Promise<Metric[]>{
         const container = await DockerContainer.findOneBy({ id: containerId });
-        if(!container) throw MetricError.NotFound();
-        assertOrg(tenant, container.organizationId, MetricError.Forbidden);
+        if(!container) throw MetricErrors.NotFound();
+        assertOrg(tenant, container.organizationId, MetricErrors.Forbidden);
         return this.#window({ containerId }, limit, minutes);
     }
 
-    async #window(where: FindOptionsWhere<Metric>, rawLimit: string | number | undefined, rawMinutes: string | number | undefined): Promise<Metric[]>{
+    async #window(where: FindOptionsWhere<Metric>, rawLimit: number | undefined, rawMinutes: number | undefined): Promise<Metric[]>{
         const limit = Math.min(Number(rawLimit) || DEFAULT_LIMIT, MAX_WINDOW);
         const since = new Date(Date.now() - (Number(rawMinutes) || DEFAULT_MINUTES) * 60 * 1000);
         return Metric.find({

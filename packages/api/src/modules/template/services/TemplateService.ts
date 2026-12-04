@@ -1,9 +1,8 @@
+import { TemplateErrors } from '@quantum/contracts/modules/template/errors';
 import { In, IsNull } from 'typeorm';
 import slugify from 'slugify';
-import { eventBus } from '@/shared/events/EventBus';
 import { TemplateSource } from '@quantum/contracts/modules/template/domain';
 import Template from '../models/Template';
-import { TemplateError } from '../contracts/domain/errors';
 import type { FindOptionsWhere } from 'typeorm';
 import type { Tenant } from '@/modules/organization/contracts/types/fastify';
 import type { CreateTemplateInput } from '@quantum/contracts/modules/template/http';
@@ -16,11 +15,11 @@ export default class TemplateService{
     }
 
     async create(tenant: Tenant, input: CreateTemplateInput): Promise<Template>{
-        if(tenant.organizationId === null) throw TemplateError.Forbidden();
+        if(tenant.organizationId === null) throw TemplateErrors.Forbidden();
 
         const slug = input.slug ?? slugify(input.name, { lower: true, strict: true });
         const exists = await Template.findOneBy({ slug });
-        if(exists) throw TemplateError.SlugAlreadyTaken();
+        if(exists) throw TemplateErrors.SlugAlreadyTaken();
 
         return Template.create({
             name: input.name,
@@ -37,18 +36,17 @@ export default class TemplateService{
 
     async get(tenant: Tenant, id: number): Promise<Template>{
         const template = await Template.findOne({ where: this.#visibleWhere(tenant, { id }) });
-        if(!template) throw TemplateError.NotFound();
+        if(!template) throw TemplateErrors.NotFound();
         return template;
     }
 
     async remove(tenant: Tenant, id: number): Promise<void>{
         const template = await Template.findOneBy({ id });
         if(!template || template.source !== TemplateSource.Custom || !this.#owned(template, tenant)){
-            throw TemplateError.NotFound();
+            throw TemplateErrors.NotFound();
         }
 
         await template.remove();
-        eventBus.emit('template.deleted', { templateId: id });
     }
 
     #owned(template: Template, tenant: Tenant): boolean{

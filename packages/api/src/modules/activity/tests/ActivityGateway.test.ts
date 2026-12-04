@@ -1,11 +1,11 @@
+import { eventBus } from '@pollium/readable/events/EventBus';
+import type { WebSocket as GatewaySocket } from '@fastify/websocket';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { useApp, flushEvents } from '@tests/harness';
 import { seed } from '@tests/Seed';
 import JWTService from '@/modules/auth/services/JWTService';
-import { eventBus } from '@/shared/events/EventBus';
 import { ActivityLevel } from '@quantum/contracts/modules/activity/domain';
 import ActivityEvent from '../models/ActivityEvent';
-import type { GatewaySocket } from '@/shared/contracts/gateway';
 import type { DeepPartial } from 'typeorm';
 
 const ctx = useApp();
@@ -61,7 +61,7 @@ const createInbox = (socket: GatewaySocket): Inbox => {
 };
 
 const subscribe = async (socket: GatewaySocket, inbox: Inbox): Promise<Record<string, unknown>> => {
-    socket.send(JSON.stringify({ type: 'subscribe', data: {} }));
+    socket.send(JSON.stringify({ type: 'subscribe' }));
     return inbox.next();
 };
 

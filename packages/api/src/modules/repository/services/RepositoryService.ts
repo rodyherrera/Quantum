@@ -1,14 +1,14 @@
-import { eventBus } from '@/shared/events/EventBus';
-import { saveOrConflict } from '@/shared/models/isUniqueViolation';
+import { eventBus } from '@pollium/readable/events/EventBus';
+import { ValidationError } from '@pollium/readable/app/errors';
+import { TenancyErrors } from '@quantum/contracts/modules/organization/errors';
+import { RepositoryErrors } from '@quantum/contracts/modules/repository/errors';
+import { saveOrConflict } from '@/shared/models/saveOrConflict';
 import { assertProject } from '@/shared/tenancy';
-import ValidationError from '@/shared/errors/ValidationError';
-import { TenancyError } from '@/modules/organization/contracts/domain/errors';
 import Project from '@/modules/project/models/Project';
 import Repository from '../models/Repository';
 import { oneWithContainerStatus, withContainerStatus } from './withContainerStatus';
 import { normalizeVolumes } from './repositoryVolumes';
 import { normalizeHealthCheckPath } from './healthCheckPath';
-import { RepositoryError } from '../contracts/domain/errors';
 import { SourceType } from '@quantum/contracts/modules/repository/domain';
 import type { Tenant } from '@/modules/organization/contracts/types/fastify';
 import type { RollbackAccepted } from '@quantum/contracts/modules/repository/domain';
@@ -31,7 +31,7 @@ export default class RepositoryService{
     }
 
     async create(userId: number, tenant: Tenant, input: CreateRepositoryInput): Promise<RepositoryPayload>{
-        if(tenant.organizationId === null) throw TenancyError.OrganizationNotFound();
+        if(tenant.organizationId === null) throw TenancyErrors.OrganizationNotFound();
         const project = await this.#projectFor(tenant, input.projectId);
 
         const repository = await saveOrConflict(Repository.create({
@@ -55,7 +55,7 @@ export default class RepositoryService{
             organizationId: tenant.organizationId,
             projectId: project.id,
             sourceType: SourceType.Github
-        }).save(), RepositoryError.AliasAlreadyTaken);
+        }).save(), RepositoryErrors.AliasAlreadyTaken);
 
         eventBus.emit('deployment.requested', {
             repositoryId: repository.id,
@@ -69,15 +69,15 @@ export default class RepositoryService{
 
     async getOwned(userId: number, tenant: Tenant, id: number): Promise<Repository>{
         const repository = await Repository.findOneBy({ id });
-        if(!repository) throw RepositoryError.NotFound();
+        if(!repository) throw RepositoryErrors.NotFound();
         if(tenant.isPlatformAdmin || repository.userId === userId) return repository;
         if(tenant.projectIds.includes(repository.projectId)) return repository;
-        throw RepositoryError.Forbidden();
+        throw RepositoryErrors.Forbidden();
     }
 
     async update(userId: number, tenant: Tenant, repository: Repository, input: UpdateRepositoryInput): Promise<RepositoryPayload>{
         await this.#apply(tenant, repository, input);
-        const updated = await saveOrConflict(repository.save(), RepositoryError.AliasAlreadyTaken);
+        const updated = await saveOrConflict(repository.save(), RepositoryErrors.AliasAlreadyTaken);
         this.#requestRedeploy(updated, input, userId);
         return oneWithContainerStatus(updated);
     }
@@ -144,8 +144,8 @@ export default class RepositoryService{
 
     async #projectFor(tenant: Tenant, projectId: number): Promise<Project>{
         const project = await Project.findOneBy({ id: projectId });
-        if(!project) throw TenancyError.ProjectNotFound();
-        assertProject(tenant, project.id, TenancyError.ProjectForbidden);
+        if(!project) throw TenancyErrors.ProjectNotFound();
+        assertProject(tenant, project.id, TenancyErrors.ProjectForbidden);
         return project;
     }
 }

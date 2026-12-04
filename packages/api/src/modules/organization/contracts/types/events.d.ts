@@ -1,8 +1,7 @@
-import type { OrganizationCreatedPayload, OrganizationDeletedPayload } from '../domain/events';
+import type { OrganizationDeletedPayload } from '../domain/events';
 
 declare global{
     interface EventMap{
-        'organization.created': OrganizationCreatedPayload;
         'organization.deleted': OrganizationDeletedPayload;
     }
 }

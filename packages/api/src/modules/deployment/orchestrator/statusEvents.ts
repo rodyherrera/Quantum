@@ -1,4 +1,4 @@
-import { eventBus } from '@/shared/events/EventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import type { DeploymentStatus } from '@quantum/contracts/modules/deployment/domain';
 
 export const emitStatusChanged = (deploymentId: number, repositoryId: number, status: DeploymentStatus): void => {

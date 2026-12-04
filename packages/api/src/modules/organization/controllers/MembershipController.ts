@@ -1,9 +1,8 @@
-import BaseController from '@/shared/controllers/BaseController';
-import { Route } from '@/shared/controllers/Route';
-import { Status } from '@/shared/controllers/Status';
-import { Body, NumericParam } from '@/shared/controllers/RequestParams';
-import { Middleware } from '@/shared/middlewares/Middleware';
+import BaseController, { Route, Status } from '@pollium/readable/http/Controller';
+import { Body, OrdinalParam } from '@pollium/readable/http/params';
+import { Middleware } from '@pollium/readable/http/middleware';
 import { TenantGuard } from '../middlewares/TenantGuard';
+import { RequirePermission } from '../middlewares/RequirePermission';
 import MembershipService from '../services/MembershipService';
 import { organizationRoutes } from '@quantum/contracts/modules/organization/routes';
 import type { InviteMemberInput, UpdateMemberInput } from '@quantum/contracts/modules/organization/http';
@@ -13,30 +12,30 @@ export default class MembershipController extends BaseController{
     #service = new MembershipService();
 
     @Route(organizationRoutes.members)
-    list(@NumericParam('orgId') orgId: number){
+    list(@OrdinalParam('orgId') orgId: number){
         return this.#service.listMembers(orgId);
     }
 
     @Route(organizationRoutes.invite)
     @Status(201)
-    @Middleware(TenantGuard('member:manage'))
-    invite(@NumericParam('orgId') orgId: number, @Body() body: InviteMemberInput){
+    @Middleware(RequirePermission('member:manage'))
+    invite(@OrdinalParam('orgId') orgId: number, @Body() body: InviteMemberInput){
         return this.#service.invite(orgId, body);
     }
 
     @Route(organizationRoutes.updateMember)
-    @Middleware(TenantGuard('member:manage'))
+    @Middleware(RequirePermission('member:manage'))
     updateMember(
-        @NumericParam('orgId') orgId: number,
-        @NumericParam('id') id: number,
+        @OrdinalParam('orgId') orgId: number,
+        @OrdinalParam('id') id: number,
         @Body() body: UpdateMemberInput
     ){
         return this.#service.updateRole(orgId, id, body);
     }
 
     @Route(organizationRoutes.removeMember)
-    @Middleware(TenantGuard('member:manage'))
-    async removeMember(@NumericParam('orgId') orgId: number, @NumericParam('id') id: number){
+    @Middleware(RequirePermission('member:manage'))
+    async removeMember(@OrdinalParam('orgId') orgId: number, @OrdinalParam('id') id: number){
         await this.#service.remove(orgId, id);
     }
 }

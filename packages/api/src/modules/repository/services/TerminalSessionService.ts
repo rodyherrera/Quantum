@@ -1,9 +1,10 @@
+import { RuntimeError } from '@pollium/readable/app/errors';
+import { RepositoryErrors } from '@quantum/contracts/modules/repository/errors';
 import path from 'node:path';
-import Dockerode from 'dockerode';
-import RuntimeError from '@/shared/errors/RuntimeError';
+import type Dockerode from 'dockerode';
+import { getDockerHost } from '@/modules/deployment/orchestrator/DockerHost';
 import DockerContainer from '@/modules/docker/models/DockerContainer';
 import Repository from '../models/Repository';
-import { RepositoryError } from '../contracts/domain/errors';
 import type { Duplex } from 'node:stream';
 
 export interface TerminalSink{
@@ -20,11 +21,10 @@ export interface TerminalSession{
 const DEFAULT_SHELL = 'sh';
 
 export default class TerminalSessionService{
-    #docker = new Dockerode();
 
     async open(repository: Repository, sink: TerminalSink): Promise<TerminalSession>{
         const container = await DockerContainer.findOneBy({ repositoryId: repository.id });
-        if(container === null || !container.dockerContainerName) throw RepositoryError.NotFound();
+        if(container === null || !container.dockerContainerName) throw RepositoryErrors.NotFound();
         return this.openContainer(container, this.#workDir(repository), sink);
     }
 
@@ -33,7 +33,7 @@ export default class TerminalSessionService{
             return await this.#spawn(container, workDir, sink);
         }catch(error){
             if(error instanceof RuntimeError) throw error;
-            throw RepositoryError.OperationFailed();
+            throw RepositoryErrors.OperationFailed();
         }
     }
 
@@ -54,7 +54,7 @@ export default class TerminalSessionService{
     }
 
     async #live(container: DockerContainer): Promise<Dockerode.Container>{
-        const live = this.#docker.getContainer(container.dockerContainerName);
+        const live = getDockerHost().getContainer(container.dockerContainerName);
         const { State } = await live.inspect();
         if(!State.Running) await live.start();
         return live;

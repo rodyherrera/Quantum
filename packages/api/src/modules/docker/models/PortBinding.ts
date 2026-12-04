@@ -1,11 +1,10 @@
 import { Entity, Column, Index } from 'typeorm';
 import BaseModel from '@/shared/models/BaseModel';
 import { PortBindingProtocol } from '@quantum/contracts/modules/docker/domain';
-import { PortBindingFields } from '../contracts/domain/docker';
 
 @Entity()
 @Index(['containerId', 'externalPort', 'internalPort'], { unique: true })
-export default class PortBinding extends BaseModel implements PortBindingFields{
+export default class PortBinding extends BaseModel{
     @Column('int')
     containerId!: number;
 

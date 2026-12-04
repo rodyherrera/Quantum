@@ -1,7 +1,7 @@
-import Dockerode from 'dockerode';
+import { RepositoryErrors } from '@quantum/contracts/modules/repository/errors';
+import { logger } from '@pollium/readable/app/logger';
+import { getDockerHost } from '@/modules/deployment/orchestrator/DockerHost';
 import DockerContainer from '@/modules/docker/models/DockerContainer';
-import { RepositoryError } from '../contracts/domain/errors';
-import { logger } from '@/shared/utils/Logger';
 import type Repository from '../models/Repository';
 
 const TAIL_LINES = 300;
@@ -40,16 +40,15 @@ export const stripFrameHeaders = (chunk: Buffer): string => {
 };
 
 export default class RuntimeLogService{
-    #docker = new Dockerode();
 
     async follow(repository: Repository, sink: RuntimeLogSink): Promise<RuntimeLogStream>{
         const container = await DockerContainer.findOneBy({ repositoryId: repository.id });
-        if(container === null || !container.dockerContainerName) throw RepositoryError.NotFound();
+        if(container === null || !container.dockerContainerName) throw RepositoryErrors.NotFound();
         return this.followContainer(container, sink);
     }
 
     async followContainer(container: DockerContainer, sink: RuntimeLogSink): Promise<RuntimeLogStream>{
-        const live = this.#docker.getContainer(container.dockerContainerName);
+        const live = getDockerHost().getContainer(container.dockerContainerName);
         const stream = await live.logs({
             follow: true,
             stdout: true,

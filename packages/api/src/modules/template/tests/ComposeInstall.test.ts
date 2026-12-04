@@ -1,8 +1,8 @@
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { describe, expect, it } from 'vitest';
 import { useApp, flushEvents } from '@tests/harness';
 import { request, expectError } from '@tests/request';
 import { seed } from '@tests/Seed';
-import { eventBus } from '@/shared/events/EventBus';
 import { OrganizationRole } from '@quantum/contracts/modules/organization/domain';
 import { TemplateInstallStatus, TemplateSource } from '@quantum/contracts/modules/template/domain';
 import { templateInstallRoutes, templateRoutes } from '@quantum/contracts/modules/template/routes';

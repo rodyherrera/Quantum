@@ -2,12 +2,11 @@ import { Entity, Column, Index } from 'typeorm';
 import BaseModel from '@/shared/models/BaseModel';
 import { DeploymentStatus } from '@quantum/contracts/modules/deployment/domain';
 import type { DeploymentArtifact, DeploymentCommit } from '@quantum/contracts/modules/deployment/domain';
-import { DeploymentFields } from '../contracts/domain/deployment';
 
 @Entity()
 @Index(['repositoryId'])
 @Index(['organizationId'])
-export default class Deployment extends BaseModel implements DeploymentFields{
+export default class Deployment extends BaseModel{
     @Column('int')
     repositoryId!: number;
 

@@ -1,3 +1,4 @@
+import { logger } from '@pollium/readable/app/logger';
 import { promises as fs } from 'node:fs';
 import Deployment from '../../models/Deployment';
 import Repository from '@/modules/repository/models/Repository';
@@ -7,7 +8,6 @@ import { resolveStrategy, getBuilder } from '../build';
 import { emitBuildLog, type BuildContext } from '../build/BuildContext';
 import { emitStatusChanged } from '../statusEvents';
 import { DeploymentStatus } from '@quantum/contracts/modules/deployment/domain';
-import { logger } from '@/shared/utils/Logger';
 import type Job from '../../models/Job';
 
 const listSourceFiles = async (storagePath: string | null): Promise<string[]> => {

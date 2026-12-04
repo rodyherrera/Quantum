@@ -1,13 +1,13 @@
-import { eventBus } from '@/shared/events/EventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
+import { CodespaceErrors } from '@quantum/contracts/modules/codespace/errors';
 import { assertOrg } from '@/shared/tenancy';
-import SecretCipher from '@/shared/services/SecretCipher';
+import { secretCipher } from '@/shared/services/SecretCipher';
 import Project from '@/modules/project/models/Project';
 import DockerContainer from '@/modules/docker/models/DockerContainer';
 import ContainerOps from '@/modules/deployment/orchestrator/ContainerOps';
 import RepositoryService from '@/modules/repository/services/RepositoryService';
 import TemplateInstallService from '@/modules/template/services/TemplateInstallService';
 import Codespace from '../models/Codespace';
-import { CodespaceError } from '../contracts/domain/errors';
 import { CodespaceStatus } from '@quantum/contracts/modules/codespace/domain';
 import { ContainerDesiredState } from '@quantum/contracts/modules/docker/domain';
 import type { Tenant } from '@/modules/organization/contracts/types/fastify';
@@ -30,7 +30,7 @@ export default class CodespaceService{
     async openForRepository(userId: number, tenant: Tenant, repositoryId: number): Promise<Codespace>{
         const repository = await this.#repositories.getOwned(userId, tenant, repositoryId);
         const container = await DockerContainer.findOneBy({ repositoryId: repository.id });
-        if(!container || !container.storagePath) throw CodespaceError.TargetNotReady();
+        if(!container || !container.storagePath) throw CodespaceErrors.TargetNotReady();
 
         const existing = await Codespace.findOneBy({ repositoryId: repository.id });
         if(existing) return this.#reopen(existing, userId);
@@ -53,7 +53,7 @@ export default class CodespaceService{
 
     async openForInstall(userId: number, tenant: Tenant, installId: number): Promise<Codespace>{
         const install = await this.#installs.get(tenant, installId);
-        if(!install.services.some((service) => service.containerId !== null)) throw CodespaceError.TargetNotReady();
+        if(!install.services.some((service) => service.containerId !== null)) throw CodespaceErrors.TargetNotReady();
 
         const existing = await Codespace.findOneBy({ templateInstallId: install.id });
         if(existing) return this.#reopen(existing, userId);
@@ -96,7 +96,7 @@ export default class CodespaceService{
 
     async #forTarget(target: WorkspaceTarget): Promise<Codespace>{
         const codespace = await Codespace.findOneBy(target);
-        if(!codespace) throw CodespaceError.NotFound();
+        if(!codespace) throw CodespaceErrors.NotFound();
         return codespace;
     }
 
@@ -139,17 +139,17 @@ export default class CodespaceService{
 
     async getOwned(tenant: Tenant, codespaceId: number): Promise<Codespace>{
         const codespace = await Codespace.findOneBy({ id: codespaceId });
-        if(!codespace) throw CodespaceError.NotFound();
-        assertOrg(tenant, codespace.organizationId, CodespaceError.Forbidden);
+        if(!codespace) throw CodespaceErrors.NotFound();
+        assertOrg(tenant, codespace.organizationId, CodespaceErrors.Forbidden);
         return codespace;
     }
 
     async access(tenant: Tenant, codespaceId: number): Promise<CodespaceAccess>{
         const codespace = await this.getOwned(tenant, codespaceId);
-        if(!codespace.accessUrl || !codespace.passwordEnc) throw CodespaceError.ProvisionFailed();
+        if(!codespace.accessUrl || !codespace.passwordEnc) throw CodespaceErrors.ProvisionFailed();
         return {
             accessUrl: codespace.accessUrl,
-            password: new SecretCipher().decrypt(codespace.passwordEnc)
+            password: secretCipher.decrypt(codespace.passwordEnc)
         };
     }
 
@@ -164,8 +164,8 @@ export default class CodespaceService{
 
     async #projectFor(tenant: Tenant, projectId: number): Promise<Project>{
         const project = await Project.findOneBy({ id: projectId });
-        if(!project) throw CodespaceError.NotFound();
-        assertOrg(tenant, project.organizationId, CodespaceError.Forbidden);
+        if(!project) throw CodespaceErrors.NotFound();
+        assertOrg(tenant, project.organizationId, CodespaceErrors.Forbidden);
         return project;
     }
 }

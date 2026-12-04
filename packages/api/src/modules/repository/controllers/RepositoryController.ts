@@ -1,8 +1,6 @@
-import BaseController from '@/shared/controllers/BaseController';
-import { Route } from '@/shared/controllers/Route';
-import { Status } from '@/shared/controllers/Status';
-import { Body, NumericParam } from '@/shared/controllers/RequestParams';
-import { Middleware } from '@/shared/middlewares/Middleware';
+import BaseController, { Route, Status } from '@pollium/readable/http/Controller';
+import { Body, OrdinalParam } from '@pollium/readable/http/params';
+import { Middleware } from '@pollium/readable/http/middleware';
 import { CurrentUser } from '@/modules/auth/middlewares/CurrentUser';
 import { Tenant } from '@/modules/organization/middlewares/Tenant';
 import { TenantGuard } from '@/modules/organization/middlewares/TenantGuard';
@@ -57,7 +55,7 @@ export default class RepositoryController extends BaseController{
     rollback(
         @CurrentUser() userId: number,
         @OwnedRepository() repository: Repository,
-        @NumericParam('deploymentId') deploymentId: number
+        @OrdinalParam('deploymentId') deploymentId: number
     ){
         return this.#repositories.rollback(userId, repository, deploymentId);
     }

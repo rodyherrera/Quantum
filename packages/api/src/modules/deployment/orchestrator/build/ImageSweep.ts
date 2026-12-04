@@ -1,6 +1,6 @@
+import { logger } from '@pollium/readable/app/logger';
 import type Dockerode from 'dockerode';
 import { failureMessage } from '../failureMessage';
-import { logger } from '@/shared/utils/Logger';
 import BuildsInFlight from './BuildsInFlight';
 
 const IN_USE = 409;
@@ -20,10 +20,7 @@ export default class ImageSweep{
         const images = await this.docker.listImages({ filters: { reference: [reference] } });
         const stale = images.flatMap((image) => image.RepoTags ?? []).filter((tag) => !kept.has(tag));
 
-        let removed = 0;
-        for(const tag of stale){
-            if(await this.#remove(tag)) removed += 1;
-        }
+        const removed = (await Promise.all(stale.map((tag) => this.#remove(tag)))).filter(Boolean).length;
 
         const pruned = await this.#prune();
         logger.info(`swept ${removed} old images of ${reference} and ${pruned} untagged layers`, { scope: 'orchestrator.build.sweep' });

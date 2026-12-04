@@ -1,4 +1,4 @@
-import { DefineEventGroup, Event } from '@/shared/events/EventGroup';
+import { DefineEventGroup, Event } from '@pollium/readable/events/EventBus';
 import OrganizationService from '../services/OrganizationService';
 import type { UserCreatedPayload } from '@/modules/user/contracts/domain/events';
 

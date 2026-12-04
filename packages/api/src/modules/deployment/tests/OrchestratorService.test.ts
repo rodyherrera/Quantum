@@ -1,6 +1,6 @@
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { describe, expect, it } from 'vitest';
 import { useApp, flushEvents } from '@tests/harness';
-import { eventBus } from '@/shared/events/EventBus';
 import OrchestratorService from '../orchestrator/OrchestratorService';
 import JobRunner from '../orchestrator/JobRunner';
 import { JobLane } from '../orchestrator/JobLanes';

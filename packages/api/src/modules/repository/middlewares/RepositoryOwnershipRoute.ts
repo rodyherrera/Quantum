@@ -1,7 +1,7 @@
+import { createParamDecorator } from '@pollium/readable/http/params';
+import { RepositoryErrors } from '@quantum/contracts/modules/repository/errors';
 import { ownedEntity } from '@/shared/middlewares/ownedEntity';
-import { createParamDecorator } from '@/shared/controllers/params';
 import RepositoryService from '../services/RepositoryService';
-import { RepositoryError } from '../contracts/domain/errors';
 import type Repository from '../models/Repository';
 
 export const RepositoryOwnershipRoute = ownedEntity<Repository>({
@@ -9,10 +9,10 @@ export const RepositoryOwnershipRoute = ownedEntity<Repository>({
     assign: (req, repository) => {
         req.repository = repository;
     },
-    missing: RepositoryError.NotFound
+    missing: RepositoryErrors.NotFound
 });
 
 export const OwnedRepository = (): ParameterDecorator => createParamDecorator((req) => {
-    if(!req.repository) throw RepositoryError.NotFound();
+    if(!req.repository) throw RepositoryErrors.NotFound();
     return req.repository;
 });

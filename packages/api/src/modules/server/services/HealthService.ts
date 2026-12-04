@@ -1,7 +1,6 @@
 import os from 'node:os';
 import type { ServerHealth } from '@quantum/contracts/modules/server/domain';
 
-const SAMPLE_MS = 100;
 const OVERLOAD_THRESHOLD = 80;
 
 interface CpuSnapshot{
@@ -9,11 +8,14 @@ interface CpuSnapshot{
     total: number;
 }
 
+/* The CPU is measured between one check and the next, so a check never waits to take a second sample. */
+let previous: CpuSnapshot | null = null;
+
 export default class HealthService{
     async snapshot(): Promise<ServerHealth>{
-        const start = this.#cpuSnapshot();
-        await new Promise((resolve) => setTimeout(resolve, SAMPLE_MS));
         const end = this.#cpuSnapshot();
+        const start = previous ?? { idle: 0, total: 0 };
+        previous = end;
 
         const idleDifference = end.idle - start.idle;
         const totalDifference = end.total - start.total;

@@ -1,4 +1,4 @@
-import SecretCipher from '@/shared/services/SecretCipher';
+import { secretCipher } from '@/shared/services/SecretCipher';
 import Template from '../models/Template';
 import type TemplateInstall from '../models/TemplateInstall';
 import type { TemplateServiceSpec, TemplateSpec } from '@quantum/contracts/modules/template/domain';
@@ -12,7 +12,7 @@ const interpolate = (value: string, inputs: Record<string, string>): string =>
 export const installInputs = (install: TemplateInstall): Record<string, string> => {
     if(!install.inputsEnc) return {};
     try{
-        return JSON.parse(new SecretCipher().decrypt(install.inputsEnc)) as Record<string, string>;
+        return JSON.parse(secretCipher.decrypt(install.inputsEnc)) as Record<string, string>;
     }catch{
         return {};
     }

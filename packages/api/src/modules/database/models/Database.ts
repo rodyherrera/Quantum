@@ -1,13 +1,12 @@
+import { Hidden } from '@pollium/readable/database/models';
 import { Entity, Column, Index } from 'typeorm';
 import BaseModel from '@/shared/models/BaseModel';
-import { Hidden } from '@/shared/models/Hidden';
 import { DatabaseEngine, DatabaseStatus } from '@quantum/contracts/modules/database/domain';
-import { DatabaseFields } from '../contracts/domain/database';
 import type { DatabaseBackup } from '@quantum/contracts/modules/database/domain';
 
 @Entity()
 @Index(['projectId', 'name'], { unique: true })
-export default class Database extends BaseModel implements DatabaseFields{
+export default class Database extends BaseModel{
     @Column('varchar')
     name!: string;
 

@@ -1,3 +1,4 @@
+import { DeploymentErrors } from '@quantum/contracts/modules/deployment/errors';
 import Repository from '@/modules/repository/models/Repository';
 import DockerContainer from '@/modules/docker/models/DockerContainer';
 import Deployment from '../../models/Deployment';
@@ -6,19 +7,18 @@ import { emitStatusChanged, emitCompleted } from '../statusEvents';
 import { failureMessage } from '../failureMessage';
 import { ContainerDesiredState } from '@quantum/contracts/modules/docker/domain';
 import { DeploymentStatus } from '@quantum/contracts/modules/deployment/domain';
-import { DeploymentError } from '../../contracts/domain/errors';
 import type Job from '../../models/Job';
 
 export default class LifecycleHandler{
     async run(job: Job): Promise<void>{
         const action = job.payload.action as 'start' | 'stop' | 'restart';
-        if(!job.repositoryId) throw DeploymentError.OperationFailed('Lifecycle::Repository::Required');
+        if(!job.repositoryId) throw DeploymentErrors.OperationFailed('Lifecycle::Repository::Required');
 
         const repository = await Repository.findOneBy({ id: job.repositoryId });
-        if(!repository) throw DeploymentError.NotFound('Lifecycle::Repository::NotFound');
+        if(!repository) throw DeploymentErrors.NotFound('Lifecycle::Repository::NotFound');
 
         const container = await DockerContainer.findOneBy({ repositoryId: repository.id });
-        if(!container) throw DeploymentError.NotFound('Lifecycle::Container::NotFound');
+        if(!container) throw DeploymentErrors.NotFound('Lifecycle::Container::NotFound');
 
         const deployment = await this.#latestDeployment(repository.id);
         if(deployment) await this.#setStatus(deployment, DeploymentStatus.Queued);
@@ -54,7 +54,7 @@ export default class LifecycleHandler{
                 await ops.start();
                 return;
             default:
-                throw DeploymentError.OperationFailed('Lifecycle::Invalid::Action');
+                throw DeploymentErrors.OperationFailed('Lifecycle::Invalid::Action');
         }
     }
 

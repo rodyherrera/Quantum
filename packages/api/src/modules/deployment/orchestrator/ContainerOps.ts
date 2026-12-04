@@ -1,3 +1,4 @@
+import { logger } from '@pollium/readable/app/logger';
 import Dockerode from 'dockerode';
 import { getDockerHost } from './DockerHost';
 import ContainerOptionsResolver from './ContainerOptionsResolver';
@@ -12,7 +13,6 @@ import { ensureEdge, hostPortsOf, removeEdge } from './Edge';
 import PortBinding from '@/modules/docker/models/PortBinding';
 import { pullImage } from './pullImage';
 import { ContainerStatus } from '@quantum/contracts/modules/docker/domain';
-import { logger } from '@/shared/utils/Logger';
 
 export interface ContainerOverrides{
     name?: string;

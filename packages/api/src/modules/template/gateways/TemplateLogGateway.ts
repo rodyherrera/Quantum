@@ -1,50 +1,41 @@
-import BaseGateway from '@/shared/gateways/BaseGateway';
-import { Channel } from '@/shared/gateways/Channel';
-import { OnDisconnect, OnMessage } from '@/shared/gateways/Gateway';
-import { Payload, Socket } from '@/shared/gateways/GatewayParams';
-import { Middleware } from '@/shared/middlewares/Middleware';
-import { NumericParam } from '@/shared/controllers/RequestParams';
+import BaseGateway, { Channel, Connection, OnDisconnect, OnMessage, Payload } from '@pollium/readable/gateway/Gateway';
+import { Middleware } from '@pollium/readable/http/middleware';
+import { OrdinalParam } from '@pollium/readable/http/params';
+import { SocketAuthenticatedRoute } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@/modules/auth/middlewares/CurrentUser';
-import { SocketAuthenticatedRoute } from '@/modules/auth/middlewares/SocketAuthenticatedRoute';
-import RuntimeLogService from '@/modules/repository/services/RuntimeLogService';
+import RuntimeLogService, { type RuntimeLogStream } from '@/modules/repository/services/RuntimeLogService';
 import TemplateInstallService from '../services/TemplateInstallService';
-import { serviceNameOf } from './serviceName';
-import type { RuntimeLogStream } from '@/modules/repository/services/RuntimeLogService';
-import type { GatewaySocket } from '@/shared/contracts/gateway';
+import { serviceNameOf } from '../services/serviceName';
+import { templateLogsChannel, type StackServiceTarget, type StackTerminalJoined } from '@quantum/contracts/modules/template/gateway';
 
-@Channel('/template/install/:installId/logs')
+@Channel(templateLogsChannel)
 @Middleware(SocketAuthenticatedRoute)
 export default class TemplateLogGateway extends BaseGateway{
-    readonly #streams = new WeakMap<GatewaySocket, RuntimeLogStream>();
+    readonly #streams = new WeakMap<Connection, RuntimeLogStream>();
     readonly #logs = new RuntimeLogService();
     readonly #installs = new TemplateInstallService();
 
     @OnMessage('logs.subscribe')
     async subscribe(
         @CurrentUser() userId: number,
-        @Socket() socket: GatewaySocket,
-        @NumericParam('installId') installId: number,
-        @Payload() payload: unknown
-    ): Promise<{ templateInstallId: number; container: string }>{
-        const container = await this.#installs.containerForUser(userId, installId, serviceNameOf(payload));
+        @Connection() connection: Connection,
+        @OrdinalParam('installId') installId: number,
+        @Payload() target: StackServiceTarget
+    ): Promise<StackTerminalJoined>{
+        const container = await this.#installs.containerForUser(userId, installId, serviceNameOf(target));
 
-        this.#streams.get(socket)?.stop();
-        this.#streams.set(socket, await this.#logs.followContainer(container, {
-            line: (line) => this.#push(socket, 'logs.line', { line }),
-            end: () => this.#push(socket, 'logs.end', {})
+        this.#streams.get(connection)?.stop();
+        this.#streams.set(connection, await this.#logs.followContainer(container, {
+            line: (line) => { connection.send('logs.line', { line }); },
+            end: () => { connection.send('logs.end', {}); }
         }));
 
         return { templateInstallId: installId, container: container.name };
     }
 
     @OnDisconnect()
-    disconnect(@Socket() socket: GatewaySocket): void{
-        this.#streams.get(socket)?.stop();
-        this.#streams.delete(socket);
-    }
-
-    #push(socket: GatewaySocket, type: string, data: unknown): void{
-        if(socket.readyState !== socket.OPEN) return;
-        socket.send(JSON.stringify({ type, data }));
+    disconnect(@Connection() connection: Connection): void{
+        this.#streams.get(connection)?.stop();
+        this.#streams.delete(connection);
     }
 }

@@ -1,9 +1,9 @@
+import { TenancyErrors } from '@quantum/contracts/modules/organization/errors';
 import { In, IsNull } from 'typeorm';
 import User from '@/modules/user/models/User';
 import { OrganizationRole } from '@quantum/contracts/modules/organization/domain';
 import Organization from '../models/Organization';
 import OrganizationMembership from '../models/OrganizationMembership';
-import { TenancyError } from '../contracts/domain/errors';
 import type { Member } from '@quantum/contracts/modules/organization/domain';
 import type { InviteMemberInput, UpdateMemberInput } from '@quantum/contracts/modules/organization/http';
 
@@ -26,14 +26,14 @@ export default class MembershipService{
 
     async invite(orgId: number, input: InviteMemberInput): Promise<Member>{
         const user = await User.findOneBy({ email: input.email.toLowerCase() });
-        if(!user) throw TenancyError.UserNotFound();
+        if(!user) throw TenancyErrors.UserNotFound();
 
         const existing = await OrganizationMembership.findOneBy({
             userId: user.id,
             organizationId: orgId,
             projectId: IsNull()
         });
-        if(existing) throw TenancyError.MembershipAlreadyExists();
+        if(existing) throw TenancyErrors.MembershipAlreadyExists();
 
         const membership = await OrganizationMembership.create({
             userId: user.id,
@@ -48,22 +48,19 @@ export default class MembershipService{
     async updateRole(orgId: number, membershipId: number, input: UpdateMemberInput): Promise<Member>{
         const membership = await this.#get(orgId, membershipId);
         if(membership.role === OrganizationRole.Owner && input.role !== OrganizationRole.Owner){
-            throw TenancyError.CannotDemoteOwner();
+            throw TenancyErrors.CannotDemoteOwner();
         }
 
         membership.role = input.role;
-        await membership.save();
-
-        const user = await User.findOneBy({ id: membership.userId });
-        if(!user) throw TenancyError.MemberNotFound();
+        const [, user] = await Promise.all([membership.save(), User.findOneBy({ id: membership.userId })]);
+        if(!user) throw TenancyErrors.MemberNotFound();
         return this.#toMember(membership, user);
     }
 
     async remove(orgId: number, membershipId: number): Promise<void>{
-        const membership = await this.#get(orgId, membershipId);
-        const organization = await Organization.findOneBy({ id: orgId });
+        const [membership, organization] = await Promise.all([this.#get(orgId, membershipId), Organization.findOneBy({ id: orgId })]);
         if(organization && organization.ownerId === membership.userId){
-            throw TenancyError.CannotRemoveOwner();
+            throw TenancyErrors.CannotRemoveOwner();
         }
 
         await membership.remove();
@@ -71,7 +68,7 @@ export default class MembershipService{
 
     async #get(orgId: number, membershipId: number): Promise<OrganizationMembership>{
         const membership = await OrganizationMembership.findOneBy({ id: membershipId, organizationId: orgId });
-        if(!membership) throw TenancyError.MembershipNotFound();
+        if(!membership) throw TenancyErrors.MembershipNotFound();
         return membership;
     }
 

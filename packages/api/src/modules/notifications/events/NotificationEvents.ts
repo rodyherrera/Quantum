@@ -1,4 +1,4 @@
-import { DefineEventGroup, Event } from '@/shared/events/EventGroup';
+import { DefineEventGroup, Event } from '@pollium/readable/events/EventBus';
 import MailService from '../services/MailService';
 import type { SendEmailPayload } from '../contracts/domain/notification';
 
