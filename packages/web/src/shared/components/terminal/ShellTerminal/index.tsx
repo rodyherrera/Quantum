@@ -22,11 +22,12 @@ interface ShellTerminalProps{
     gateway: Pick<Gateway, 'channel'>;
     joinPayload?: Record<string, unknown>;
     title?: string;
-    description: string;
+    description?: string;
+    flush?: boolean;
     actions?: ReactNode;
 }
 
-const ShellTerminal = ({ gateway, joinPayload = {}, title = 'Shell', description, actions }: ShellTerminalProps) => {
+const ShellTerminal = ({ gateway, joinPayload = {}, title = 'Shell', description, actions, flush = false }: ShellTerminalProps) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const terminalRef = useRef<Terminal | null>(null);
     const joinedRef = useRef(false);
@@ -76,8 +77,9 @@ const ShellTerminal = ({ gateway, joinPayload = {}, title = 'Shell', description
 
     return (
         <TerminalFrame
-            title={title}
+            title={flush ? undefined : title}
             description={description}
+            flush={flush}
             connection={status === 'open' ? undefined : CONNECTION_LABEL[status]}
             actions={actions}
             error={channel.lastError ?? null}

@@ -30,9 +30,11 @@ const labelFor = (codespace: Codespace | null): string => {
 
 interface WorkspaceButtonProps{
     target: WorkspaceTarget;
+    /* For a page bar: a small button, and an error that floats under it instead of pushing the bar open. */
+    compact?: boolean;
 }
 
-const WorkspaceButton = ({ target }: WorkspaceButtonProps) => {
+const WorkspaceButton = ({ target, compact = false }: WorkspaceButtonProps) => {
     const { lookup, open } = ENDPOINTS[target.kind];
     const path = pathOf(target);
     // A workspace that is still starting is asked about until it settles; nothing else tells when it does.
@@ -58,8 +60,9 @@ const WorkspaceButton = ({ target }: WorkspaceButtonProps) => {
     const error = launch.error ?? stop.error ?? (workspace.error !== undefined && !isNotFound(workspace.error) ? workspace.error : undefined);
 
     return (
-        <div className='flex flex-col items-end gap-1.5'>
+        <div className={compact ? 'relative' : 'flex flex-col items-end gap-1.5'}>
             <Button
+                size={compact ? 'sm' : undefined}
                 variant='secondary'
                 isPending={busy}
                 isDisabled={workspace.loading && workspace.data === null}
@@ -68,7 +71,16 @@ const WorkspaceButton = ({ target }: WorkspaceButtonProps) => {
                 {labelFor(codespace)}
             </Button>
 
-            {error !== undefined && <span role='alert' className='max-w-xs text-right text-xs text-danger'>{copy(error)}</span>}
+            {error !== undefined && (
+                <span
+                    role='alert'
+                    className={compact
+                        ? 'absolute right-0 top-full z-30 mt-1.5 w-64 rounded-md border border-border bg-overlay px-2.5 py-1.5 text-xs text-danger shadow-[var(--overlay-shadow)]'
+                        : 'max-w-xs text-right text-xs text-danger'}
+                >
+                    {copy(error)}
+                </span>
+            )}
 
             <CodespaceAccessDialog
                 codespace={showAccess && running ? codespace : null}

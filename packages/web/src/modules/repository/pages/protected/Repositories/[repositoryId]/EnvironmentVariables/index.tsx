@@ -1,3 +1,5 @@
+import PageBody from '@/shared/components/layout/PageBody';
+import RepositoryBar from '@/modules/repository/components/RepositoryBar';
 import { useParams } from 'react-router-dom';
 import { FieldsSkeleton } from '@/shared/components/skeletons';
 import ErrorState from '@/shared/components/ErrorState';
@@ -57,4 +59,14 @@ const EnvironmentVariables = () => {
     );
 };
 
-export default EnvironmentVariables;
+/* Each repository page draws its own bar, since the sections moved to the sidebar. */
+const EnvironmentVariablesPage = () => (
+    <>
+        <RepositoryBar title='Environment' />
+        <PageBody fill>
+            <EnvironmentVariables />
+        </PageBody>
+    </>
+);
+
+export default EnvironmentVariablesPage;
