@@ -1,5 +1,5 @@
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { beforeEach } from 'vitest';
-import { eventBus } from '@/shared/events/EventBus';
 
 export const captureEvents = <T>(event: keyof EventMap): T[] => {
     const received: T[] = [];

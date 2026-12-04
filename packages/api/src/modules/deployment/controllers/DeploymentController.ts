@@ -1,8 +1,6 @@
-import BaseController from '@/shared/controllers/BaseController';
-import { Route } from '@/shared/controllers/Route';
-import { Status } from '@/shared/controllers/Status';
-import { Body, NumericParam } from '@/shared/controllers/RequestParams';
-import { Middleware } from '@/shared/middlewares/Middleware';
+import BaseController, { Route, Status } from '@pollium/readable/http/Controller';
+import { Body, OrdinalParam } from '@pollium/readable/http/params';
+import { Middleware } from '@pollium/readable/http/middleware';
 import { CurrentUser } from '@/modules/auth/middlewares/CurrentUser';
 import { Tenant } from '@/modules/organization/middlewares/Tenant';
 import { TenantGuard } from '@/modules/organization/middlewares/TenantGuard';
@@ -23,7 +21,7 @@ export default class DeploymentController extends BaseController{
     listByRepository(
         @CurrentUser() userId: number,
         @Tenant() tenant: TenantContext,
-        @NumericParam('repositoryId') repositoryId: number
+        @OrdinalParam('repositoryId') repositoryId: number
     ){
         return this.#deployments.listForRepository(userId, tenant, repositoryId);
     }
@@ -32,7 +30,7 @@ export default class DeploymentController extends BaseController{
     environment(
         @CurrentUser() userId: number,
         @Tenant() tenant: TenantContext,
-        @NumericParam('repositoryId') repositoryId: number
+        @OrdinalParam('repositoryId') repositoryId: number
     ){
         return this.#deployments.getActiveEnvironment(userId, tenant, repositoryId);
     }
@@ -42,7 +40,7 @@ export default class DeploymentController extends BaseController{
     operate(
         @CurrentUser() userId: number,
         @Tenant() tenant: TenantContext,
-        @NumericParam('repositoryId') repositoryId: number,
+        @OrdinalParam('repositoryId') repositoryId: number,
         @Body() body: RepositoryOperationInput
     ): Promise<DeploymentAccepted>{
         return this.#deployments.operation(userId, tenant, repositoryId, body.operation);

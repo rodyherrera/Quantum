@@ -1,5 +1,6 @@
 import { useParams } from 'react-router-dom';
 import ShellTerminal from '@/shared/components/terminal/ShellTerminal';
+import { repositoryTerminalGateway } from '@quantum/contracts/modules/repository/gateway';
 
 const Shell = () => {
     const { repositoryId } = useParams<{ repositoryId: string }>();
@@ -7,7 +8,7 @@ const Shell = () => {
 
     return (
         <ShellTerminal
-            channelPath={`/repository/${repositoryId}/terminal`}
+            gateway={repositoryTerminalGateway(Number(repositoryId))}
             description={`Interactive terminal session for repository #${repositoryId}.`}
         />
     );

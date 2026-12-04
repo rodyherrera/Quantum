@@ -40,3 +40,9 @@ const memoryStorage = (): Storage => {
 if(typeof globalThis.localStorage?.getItem !== 'function'){
     Object.defineProperty(globalThis, 'localStorage', { value: memoryStorage(), configurable: true });
 }
+
+const { beforeEach } = await import('vitest');
+const { configure } = await import('@pollium/readable-react/app/config');
+const { appCopy } = await import('@/shared/utils/app-copy');
+
+beforeEach(() => configure({ name: 'quantum', apiUrl: 'http://localhost', copy: appCopy }));

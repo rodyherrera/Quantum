@@ -1,11 +1,9 @@
 import { NavLink, useLocation, useSearchParams } from 'react-router-dom';
 import { cn } from '@heroui/react';
-import { useResource } from '@/shared/hooks/api/use-resource';
 import { useSidebarStore } from '@/shared/store/sidebar';
-import { useCurrentOrganizationId } from '@/modules/organization/hooks/use-current-organization-id';
+import { useProjects } from '@/modules/project/hooks/use-projects';
 import { SidebarHeading } from '@/shared/components/layout/AppSidebar';
 import { navItemClass } from '@/shared/components/layout/sidebar-classes';
-import { projectRoutes } from '@quantum/contracts/modules/project/routes';
 
 const MAX = 8;
 
@@ -15,13 +13,9 @@ const MAX = 8;
  */
 const ProjectShortcuts = () => {
     const collapsed = useSidebarStore((state) => state.collapsed);
-    const organizationId = useCurrentOrganizationId();
     const { pathname } = useLocation();
     const [params] = useSearchParams();
-    const projects = useResource(projectRoutes, {
-        list: 'listByOrganization',
-        request: organizationId === null ? null : { path: { orgId: organizationId } }
-    });
+    const projects = useProjects();
 
     const list = (projects.data ?? []).slice(0, MAX);
     if(collapsed || list.length === 0) return null;

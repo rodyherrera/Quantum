@@ -1,9 +1,9 @@
+import { Paginated } from '@pollium/readable/http/responses';
+import { eventBus } from '@pollium/readable/events/EventBus';
+import type { Page } from '@pollium/readable/http/params';
 import { In, MoreThanOrEqual } from 'typeorm';
-import Paginated from '@/shared/controllers/Paginated';
 import ActivityEvent from '../models/ActivityEvent';
-import { eventBus } from '@/shared/events/EventBus';
 import type { FindOptionsWhere } from 'typeorm';
-import type { Page } from '@/shared/contracts/params';
 import type { Tenant } from '@/modules/organization/contracts/types/fastify';
 import type { ActivityLevel } from '@quantum/contracts/modules/activity/domain';
 

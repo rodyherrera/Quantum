@@ -1,7 +1,6 @@
-import BaseController from '@/shared/controllers/BaseController';
-import { Route } from '@/shared/controllers/Route';
-import { Query } from '@/shared/controllers/RequestParams';
-import { Middleware } from '@/shared/middlewares/Middleware';
+import BaseController, { Route } from '@pollium/readable/http/Controller';
+import { Query } from '@pollium/readable/http/params';
+import { Middleware } from '@pollium/readable/http/middleware';
 import { Tenant } from '@/modules/organization/middlewares/Tenant';
 import { TenantGuard } from '@/modules/organization/middlewares/TenantGuard';
 import UsageService from '../services/UsageService';

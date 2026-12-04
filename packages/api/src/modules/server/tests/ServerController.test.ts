@@ -29,7 +29,7 @@ describe('server', () => {
     it('rejects unauthenticated public address requests', async () => {
         const res = await request(ctx.app, serverRoutes.publicAddress);
 
-        expectError(res, 401, 'Authentication::Unauthorized');
+        expectError(res, 401, 'Auth::Unauthorized');
     });
 
     it('tells authenticated users the address their published ports live on', async () => {

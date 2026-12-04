@@ -1,4 +1,8 @@
-import { Outlet, useParams } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Outlet, useLocation, useParams } from 'react-router-dom';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { prefetchPage } from '@pollium/readable-react/pages/prefetch';
 import { DetailSkeleton } from '@/shared/components/skeletons';
 import { Button } from '@heroui/react';
 import PageBar from '@/shared/components/layout/PageBar';
@@ -14,20 +18,14 @@ import InlineEdit from '@/shared/components/InlineEdit';
 import WorkspaceButton from '@/modules/codespace/components/WorkspaceButton';
 import { PortLink } from '@/modules/repository/components/PortLinks';
 import { usePublicHost } from '@/shared/hooks/use-public-host';
-import { useQuery } from '@/shared/hooks/api/use-query';
-import { usePolledQuery } from '@/shared/hooks/api/use-polled-query';
-import { useMutation } from '@/shared/hooks/api/use-mutation';
-import { templateInstallApi } from '@/modules/template/api/api';
+import { templateInstallRoutes } from '@quantum/contracts/modules/template/routes';
 import { installStatusColor, installStatusLabel, isInstallRunning, isInstallTransient } from '@/modules/template/utils/install-status';
 import { deployTriggerLabel } from '@/modules/template/utils/deploy-trigger';
-import { templateErrorMessages } from '@/modules/template/utils/error-messages';
-import { errorCopy } from '@/shared/utils/error-copy';
+import { templateCopy as copy } from '@/modules/template/utils/error-messages';
 import { formatDate } from '@/shared/utils/format-date';
 import type { TabNavItem } from '@/shared/components/detail/TabNav';
 import type { TemplateInstall } from '@quantum/contracts/modules/template/domain';
 import type { TemplateInstallOperation } from '@quantum/contracts/modules/template/http';
-
-const copy = errorCopy(templateErrorMessages);
 
 /* Before the stack loads its project is unknown, so the trail stops at Applications. */
 const LOADING_TRAIL = [{ label: 'Applications', to: '/applications' }];
@@ -160,23 +158,23 @@ const InstallProperties = ({ install }: { install: TemplateInstall }) => {
 
 const InstallLayout = () => {
     const { installId } = useParams<{ installId: string }>();
-    const id = installId !== undefined ? Number(installId) : undefined;
+    const id = Number(installId);
+    const { pathname } = useLocation();
 
-    const query = useQuery((templateInstallId: number) => templateInstallApi.get({ path: { id: templateInstallId } }), [id]);
-    const install = usePolledQuery(query, { while: (data) => isInstallTransient(data.status), everyMs: 4000 });
+    // The stream refreshes the stack as its containers change, so it is not polled while it settles.
+    const install = useQuery(templateInstallRoutes.get, { path: { id } });
 
-    const operate = useMutation((templateInstallId: number, operation: TemplateInstallOperation) =>
-        templateInstallApi.operate({ path: { id: templateInstallId }, body: { operation } }), {
-        onSuccess: () => install.reload()
-    });
-    const redeploy = useMutation((templateInstallId: number) => templateInstallApi.redeploy({ path: { id: templateInstallId } }), {
-        onSuccess: () => install.reload()
-    });
-    const rename = useMutation((templateInstallId: number, name: string) => templateInstallApi.update({ path: { id: templateInstallId }, body: { name } }), {
-        onSuccess: () => install.reload()
-    });
+    // Every tab reads the stack it is handed, so while the stack loads the tab's own code loads beside it.
+    useEffect(() => {
+        void prefetchPage(pathname);
+    }, [pathname]);
 
-    if(install.loading){
+    const listed = { path: { id }, invalidates: [templateInstallRoutes.listByProject] };
+    const operate = useMutation(templateInstallRoutes.operate, listed);
+    const redeploy = useMutation(templateInstallRoutes.redeploy, listed);
+    const rename = useMutation(templateInstallRoutes.update, listed);
+
+    if(install.loading && install.data === null){
         return (
             <>
                 <PageBar title='Stack' trail={LOADING_TRAIL} />
@@ -185,18 +183,18 @@ const InstallLayout = () => {
         );
     }
 
-    if(install.error !== undefined){
+    if(install.error !== undefined && install.data === null){
         return (
             <>
                 <PageBar title='Stack' trail={LOADING_TRAIL} />
                 <CenterState>
-                    <ErrorState title='Could not load the install' description={copy(install.error)} onRetry={install.reload} />
+                    <ErrorState title='Could not load the install' description={copy(install.error) ?? ''} onRetry={install.reload} />
                 </CenterState>
             </>
         );
     }
 
-    if(install.data === null || id === undefined) return null;
+    if(install.data === null) return null;
 
     return (
         <>
@@ -213,9 +211,9 @@ const InstallLayout = () => {
                         isRedeploying={redeploy.loading}
                         redeployError={redeploy.error}
                         renameError={rename.error}
-                        onOperate={(operation) => { void operate.run(id, operation).catch(() => undefined); }}
-                        onRedeploy={() => { void redeploy.run(id).catch(() => undefined); }}
-                        onRename={(name) => rename.run(id, name)}
+                        onOperate={(operation) => { void operate.run({ body: { operation } }).catch(() => undefined); }}
+                        onRedeploy={() => { void redeploy.run().catch(() => undefined); }}
+                        onRename={(name) => rename.run({ body: { name } })}
                     />
                 )}
                 tabs={<TabNav label='Install' items={tabsFor(install.data)} />}

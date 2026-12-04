@@ -48,7 +48,7 @@ describe('auth', () => {
             body: { ...signUpInput(2), passwordConfirm: 'different123' }
         });
 
-        expectError(res, 400, 'Authentication::PasswordConfirmMismatch');
+        expectError(res, 400, 'Auth::PasswordConfirmMismatch');
     });
 
     it('rejects sign-up with an already registered email', async () => {
@@ -89,7 +89,7 @@ describe('auth', () => {
             body: { email: user.email, password: 'wrongpassword1' }
         });
 
-        expectError(res, 401, 'Authentication::EmailOrPasswordIncorrect');
+        expectError(res, 401, 'Auth::EmailOrPasswordIncorrect');
     });
 
     it('returns the own account on /auth/me', async () => {
@@ -104,7 +104,7 @@ describe('auth', () => {
     it('rejects /auth/me without a token', async () => {
         const res = await request(ctx.app, authRoutes.me);
 
-        expectError(res, 401, 'Authentication::Unauthorized');
+        expectError(res, 401, 'Auth::Unauthorized');
     });
 
     it('rejects a token signed for a deleted user', async () => {
@@ -113,7 +113,7 @@ describe('auth', () => {
 
         const res = await request(ctx.app, authRoutes.me, { as: user.id });
 
-        expectError(res, 401, 'Authentication::InvalidToken');
+        expectError(res, 401, 'Auth::InvalidToken');
         await flushEvents();
     });
 
@@ -136,7 +136,7 @@ describe('auth', () => {
             headers: { authorization: `Bearer ${previousToken}` }
         });
         expect(stale.statusCode).toBe(401);
-        expect(stale.json()).toMatchObject({ error: 'Authentication::InvalidToken' });
+        expect(stale.json()).toMatchObject({ error: 'Auth::InvalidToken' });
 
         await flushEvents();
     });
@@ -149,7 +149,7 @@ describe('auth', () => {
             body: { passwordCurrent: 'wrongpassword1', password: 'newpassword12', passwordConfirm: 'newpassword12' }
         });
 
-        expectError(res, 400, 'Authentication::PasswordCurrentIncorrect');
+        expectError(res, 400, 'Auth::PasswordCurrentIncorrect');
     });
 
     it('rejects a password update that reuses the current password', async () => {
@@ -160,7 +160,7 @@ describe('auth', () => {
             body: { passwordCurrent: TEST_PASSWORD, password: TEST_PASSWORD, passwordConfirm: TEST_PASSWORD }
         });
 
-        expectError(res, 400, 'Authentication::PasswordsAreSame');
+        expectError(res, 400, 'Auth::PasswordsAreSame');
     });
 });
 

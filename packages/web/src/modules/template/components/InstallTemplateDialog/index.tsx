@@ -1,19 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { Button, Chip, FieldError, Input, Label, TextField } from '@heroui/react';
 import Modal from '@/shared/components/Modal';
 import InlineError from '@/shared/components/InlineError';
 import EntitySelect from '@/shared/components/EntitySelect';
-import { useResource } from '@/shared/hooks/api/use-resource';
-import { useMutation } from '@/shared/hooks/api/use-mutation';
-import { templateApi } from '@/modules/template/api/api';
-import { projectRoutes } from '@quantum/contracts/modules/project/routes';
-import { useCurrentOrganizationId } from '@/modules/organization/hooks/use-current-organization-id';
-import { templateErrorMessages } from '@/modules/template/utils/error-messages';
-import { errorCopy } from '@/shared/utils/error-copy';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { templateInstallRoutes, templateRoutes } from '@quantum/contracts/modules/template/routes';
+import { pickProject, useProjects } from '@/modules/project/hooks/use-projects';
+import { templateCopy as copy } from '@/modules/template/utils/error-messages';
 import type { Template } from '@quantum/contracts/modules/template/domain';
-
-const copy = errorCopy(templateErrorMessages);
 
 const inputTypeOf = (type: string): string => {
     if(type === 'number') return 'number';
@@ -24,30 +19,17 @@ const inputTypeOf = (type: string): string => {
 interface InstallTemplateDialogProps{
     template: Template | null;
     onClose: () => void;
-    onInstalled: () => void;
 }
 
-const InstallTemplateDialog = ({ template, onClose, onInstalled }: InstallTemplateDialogProps) => {
+const InstallTemplateDialog = ({ template, onClose }: InstallTemplateDialogProps) => {
     const navigate = useNavigate();
-    const organizationId = useCurrentOrganizationId();
-    const projects = useResource(projectRoutes, {
-        list: 'listByOrganization',
-        request: organizationId === null ? null : { path: { orgId: organizationId } },
-        enabled: template !== null
-    });
-    const [projectId, setProjectId] = useState<number | null>(null);
+    const projects = useProjects();
+    const [chosenProjectId, setProjectId] = useState<number | null>(null);
+    const projectId = chosenProjectId ?? pickProject(projects.data ?? [])?.id ?? null;
     const [name, setName] = useState('');
     const [inputs, setInputs] = useState<Record<string, string | number | boolean>>({});
 
-    const install = useMutation((targetProjectId: number, body: { name: string; inputs: Record<string, string | number | boolean> }) =>
-        templateApi.install({
-            path: { projectId: targetProjectId },
-            body: {
-                templateId: template?.id ?? 0,
-                name: body.name,
-                inputs: body.inputs
-            }
-        }));
+    const install = useMutation(templateRoutes.install, { invalidates: [templateInstallRoutes.listByProject] });
 
     const fields = (template?.inputsSchema ?? []).filter((def) => !def.generate);
     const generated = (template?.inputsSchema ?? []).length - fields.length;
@@ -56,13 +38,6 @@ const InstallTemplateDialog = ({ template, onClose, onInstalled }: InstallTempla
     const selectProject = (id: number) => {
         setProjectId(id);
     };
-
-    useEffect(() => {
-        if(projectId !== null) return;
-        const list = projects.data ?? [];
-        const pick = list.find((project) => project.isDefault) ?? list[0];
-        if(pick !== undefined) setProjectId(pick.id);
-    }, [projectId, projects.data]);
 
     const setInput = (key: string, value: string | number | boolean) => {
         setInputs((previous) => ({ ...previous, [key]: value }));
@@ -75,11 +50,10 @@ const InstallTemplateDialog = ({ template, onClose, onInstalled }: InstallTempla
         if(projectId === null || name.trim() === '') return;
 
         const installed = await install
-            .run(projectId, { name: name.trim(), inputs })
+            .run({ path: { projectId }, body: { templateId: template?.id ?? 0, name: name.trim(), inputs } })
             .then(() => true, () => false);
 
         if(!installed) return;
-        onInstalled();
         onClose();
         navigate(`/applications?project=${projectId}`);
     };
@@ -112,7 +86,7 @@ const InstallTemplateDialog = ({ template, onClose, onInstalled }: InstallTempla
                         onChange={(key) => selectProject(Number(key))}
                         placeholder='Select a project'
                         ariaLabel='Project'
-                        isDisabled={install.loading || projects.loading}
+                        isDisabled={install.loading || projects.data === null}
                         emptyLabel='This organization has no projects yet'
                     />
 

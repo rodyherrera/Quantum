@@ -1,7 +1,7 @@
+import { logger } from '@pollium/readable/app/logger';
 import { EntityManager, LessThanOrEqual } from 'typeorm';
 import Job from '../models/Job';
 import { JobStatus, JobType } from '@quantum/contracts/modules/deployment/domain';
-import { logger } from '@/shared/utils/Logger';
 import { JobLane, LANES, typesOf } from './JobLanes';
 import { MemoryGauge, hostMemory } from './HostMemory';
 

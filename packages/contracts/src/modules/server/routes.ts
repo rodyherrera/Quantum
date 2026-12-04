@@ -1,4 +1,4 @@
-import { get } from '../../shared/routing';
+import { get } from '@pollium/readable-contracts/routing';
 import type { PublicAddress, ServerHealth } from './domain';
 
 export const serverRoutes = {

@@ -1,8 +1,8 @@
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { describe, expect, it, vi } from 'vitest';
 import { useApp, flushEvents } from '@tests/harness';
 import { request, expectError } from '@tests/request';
 import { seed } from '@tests/Seed';
-import { eventBus } from '@/shared/events/EventBus';
 import ContainerOps from '@/modules/deployment/orchestrator/ContainerOps';
 import Repository from '@/modules/repository/models/Repository';
 import DockerContainer from '@/modules/docker/models/DockerContainer';

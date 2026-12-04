@@ -1,84 +1,46 @@
-import BaseGateway from '@/shared/gateways/BaseGateway';
-import { Channel } from '@/shared/gateways/Channel';
-import { OnDisconnect, OnMessage } from '@/shared/gateways/Gateway';
-import { Payload, Socket } from '@/shared/gateways/GatewayParams';
-import { Middleware } from '@/shared/middlewares/Middleware';
-import { NumericParam } from '@/shared/controllers/RequestParams';
-import { GatewayError } from '@/shared/errors/GatewayError';
+import BaseGateway, { Channel, Connection, OnDisconnect, OnMessage, Payload } from '@pollium/readable/gateway/Gateway';
+import { Middleware } from '@pollium/readable/http/middleware';
+import { OrdinalParam } from '@pollium/readable/http/params';
+import { SocketAuthenticatedRoute } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@/modules/auth/middlewares/CurrentUser';
-import { SocketAuthenticatedRoute } from '@/modules/auth/middlewares/SocketAuthenticatedRoute';
 import TerminalSessionService from '@/modules/repository/services/TerminalSessionService';
+import TerminalSessions from '@/modules/repository/services/TerminalSessions';
 import TemplateInstallService from '../services/TemplateInstallService';
-import { serviceNameOf } from './serviceName';
-import type { GatewaySocket } from '@/shared/contracts/gateway';
-import type { TerminalResizePayload } from '@quantum/contracts/modules/repository/gateway';
-import type { TerminalSession, TerminalSink } from '@/modules/repository/services/TerminalSessionService';
+import { serviceNameOf } from '../services/serviceName';
+import { templateTerminalChannel, type StackServiceTarget, type StackTerminalJoined } from '@quantum/contracts/modules/template/gateway';
+import type { TerminalInputPayload, TerminalResizePayload } from '@quantum/contracts/modules/repository/gateway';
 
-@Channel('/template/install/:installId/terminal')
+@Channel(templateTerminalChannel)
 @Middleware(SocketAuthenticatedRoute)
 export default class TemplateTerminalGateway extends BaseGateway{
-    readonly #sessions = new WeakMap<GatewaySocket, TerminalSession>();
+    readonly #sessions = new TerminalSessions();
     readonly #terminal = new TerminalSessionService();
     readonly #installs = new TemplateInstallService();
 
     @OnMessage('terminal.join')
     async join(
         @CurrentUser() userId: number,
-        @Socket() socket: GatewaySocket,
-        @NumericParam('installId') installId: number,
-        @Payload() payload: unknown
-    ): Promise<{ templateInstallId: number; container: string }>{
-        const container = await this.#installs.containerForUser(userId, installId, serviceNameOf(payload));
-        const session = await this.#terminal.openContainer(container, '/', this.#sink(socket));
-        this.#sessions.get(socket)?.destroy();
-        this.#sessions.set(socket, session);
+        @Connection() connection: Connection,
+        @OrdinalParam('installId') installId: number,
+        @Payload() target: StackServiceTarget
+    ): Promise<StackTerminalJoined>{
+        const container = await this.#installs.containerForUser(userId, installId, serviceNameOf(target));
+        this.#sessions.attach(connection, await this.#terminal.openContainer(container, '/', this.#sessions.sinkFor(connection)));
         return { templateInstallId: installId, container: container.name };
     }
 
     @OnMessage('terminal.input')
-    input(@Payload() payload: unknown, @Socket() socket: GatewaySocket): void{
-        if(typeof payload !== 'string') throw GatewayError.MalformedFrame();
-        this.#session(socket).write(payload);
+    input(@Payload() { input }: TerminalInputPayload, @Connection() connection: Connection): void{
+        this.#sessions.write(connection, input);
     }
 
     @OnMessage('terminal.resize')
-    resize(@Payload() payload: unknown, @Socket() socket: GatewaySocket): void{
-        const size = this.#size(payload);
-        void this.#session(socket).resize(size.cols, size.rows);
+    resize(@Payload() { cols, rows }: TerminalResizePayload, @Connection() connection: Connection): Promise<void>{
+        return this.#sessions.resize(connection, cols, rows);
     }
 
     @OnDisconnect()
-    disconnect(@Socket() socket: GatewaySocket): void{
-        this.#sessions.get(socket)?.destroy();
-        this.#sessions.delete(socket);
-    }
-
-    #sink(socket: GatewaySocket): TerminalSink{
-        return {
-            output: (data: string) => this.#push(socket, 'terminal.output', data),
-            exit: (code: number) => this.#push(socket, 'terminal.exit', { code })
-        };
-    }
-
-    #push(socket: GatewaySocket, type: string, data: unknown): void{
-        if(socket.readyState !== socket.OPEN) return;
-        socket.send(JSON.stringify({ type, data }));
-    }
-
-    #session(socket: GatewaySocket): TerminalSession{
-        const session = this.#sessions.get(socket);
-        if(!session) throw GatewayError.NotJoined();
-        return session;
-    }
-
-    #size(raw: unknown): TerminalResizePayload{
-        if(typeof raw !== 'object' || raw === null) throw GatewayError.MalformedFrame();
-        const { cols, rows } = raw as { cols: unknown; rows: unknown };
-        return { cols: this.#dimension(cols), rows: this.#dimension(rows) };
-    }
-
-    #dimension(raw: unknown): number{
-        if(typeof raw !== 'number' || !Number.isInteger(raw) || raw <= 0) throw GatewayError.MalformedFrame();
-        return raw;
+    disconnect(@Connection() connection: Connection): void{
+        this.#sessions.close(connection);
     }
 }

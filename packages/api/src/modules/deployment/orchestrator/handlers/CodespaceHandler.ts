@@ -1,3 +1,4 @@
+import { logger } from '@pollium/readable/app/logger';
 import { randomBytes } from 'node:crypto';
 import { In } from 'typeorm';
 import Codespace from '@/modules/codespace/models/Codespace';
@@ -7,7 +8,7 @@ import DockerImage from '@/modules/docker/models/DockerImage';
 import DockerNetwork from '@/modules/docker/models/DockerNetwork';
 import TemplateInstall from '@/modules/template/models/TemplateInstall';
 import ActivityStepContext from '@/modules/activity/services/ActivityStepContext';
-import SecretCipher from '@/shared/services/SecretCipher';
+import { secretCipher } from '@/shared/services/SecretCipher';
 import { installWorkspace, repositoryWorkspace, WORKSPACE_ROOT } from '@/modules/codespace/services/workspaceMounts';
 import ContainerOps from '../ContainerOps';
 import { materializeNetwork, teardownNetwork } from '../NetworkOps';
@@ -18,7 +19,6 @@ import { failureMessage } from '../failureMessage';
 import { CodespaceStatus } from '@quantum/contracts/modules/codespace/domain';
 import { NetworkDriver, PortBindingProtocol } from '@quantum/contracts/modules/docker/domain';
 import { JobType } from '@quantum/contracts/modules/deployment/domain';
-import { logger } from '@/shared/utils/Logger';
 import type { DockerContainerVolume } from '@quantum/contracts/modules/docker/domain';
 import type Job from '../../models/Job';
 
@@ -207,7 +207,7 @@ export default class CodespaceHandler{
         }).save();
 
         const password = randomBytes(18).toString('base64url');
-        codespace.passwordEnc = new SecretCipher().encrypt(password);
+        codespace.passwordEnc = secretCipher.encrypt(password);
         codespace.accessUrl = `http://${await publicAddress()}:${binding.externalPort}/?folder=${WORKSPACE_ROOT}`;
         await codespace.save();
 

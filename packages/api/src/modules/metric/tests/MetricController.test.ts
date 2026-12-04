@@ -48,8 +48,8 @@ const seedMetric = async (attributes: DeepPartial<Metric>): Promise<Metric> => {
 
 describe('metric containers', () => {
     it('rejects unauthenticated requests', async () => {
-        expectError(await request(ctx.app, metricRoutes.containers), 401, 'Authentication::Unauthorized');
-        expectError(await request(ctx.app, metricRoutes.byContainer, { params: { containerId: 1 } }), 401, 'Authentication::Unauthorized');
+        expectError(await request(ctx.app, metricRoutes.containers), 401, 'Auth::Unauthorized');
+        expectError(await request(ctx.app, metricRoutes.byContainer, { params: { containerId: 1 } }), 401, 'Auth::Unauthorized');
     });
 
     it('lists every container of the organization with the application it belongs to', async () => {

@@ -1,3 +1,4 @@
+import { logger } from '@pollium/readable/app/logger';
 import Repository from '@/modules/repository/models/Repository';
 import DockerContainer from '@/modules/docker/models/DockerContainer';
 import DockerImage from '@/modules/docker/models/DockerImage';
@@ -10,7 +11,6 @@ import PortBinding from '@/modules/docker/models/PortBinding';
 import { PortBindingProtocol } from '@quantum/contracts/modules/docker/domain';
 import ContainerOps from './ContainerOps';
 import { NetworkDriver } from '@quantum/contracts/modules/docker/domain';
-import { logger } from '@/shared/utils/Logger';
 import type { DockerContainerVolume } from '@quantum/contracts/modules/docker/domain';
 
 const volumesOf = (repository: Repository): DockerContainerVolume[] =>

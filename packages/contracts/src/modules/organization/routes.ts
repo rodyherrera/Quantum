@@ -1,4 +1,4 @@
-import { del, get, patch, post } from '../../shared/routing';
+import { del, get, patch, post } from '@pollium/readable-contracts/routing';
 import type { CreateOrganizationInput, InviteMemberInput, UpdateMemberInput, UpdateOrganizationInput } from './http';
 import type { Member, Organization, TenantContext } from './domain';
 

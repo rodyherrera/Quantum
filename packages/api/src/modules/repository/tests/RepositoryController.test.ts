@@ -1,10 +1,10 @@
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { createHmac } from 'node:crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useApp, flushEvents } from '@tests/harness';
 import { request, expectError } from '@tests/request';
 import { seed } from '@tests/Seed';
 import { config } from '@/shared/config';
-import { eventBus } from '@/shared/events/EventBus';
 import { repositoryRoutes } from '@quantum/contracts/modules/repository/routes';
 import { UserRole } from '@quantum/contracts/modules/user/domain';
 import Repository from '../models/Repository';
@@ -55,7 +55,7 @@ describe('repository', () => {
     it('rejects unauthenticated requests', async () => {
         const res = await request(ctx.app, repositoryRoutes.mine);
 
-        expectError(res, 401, 'Authentication::Unauthorized');
+        expectError(res, 401, 'Auth::Unauthorized');
     });
 
     it('creates a repository with defaults derived from the name', async () => {

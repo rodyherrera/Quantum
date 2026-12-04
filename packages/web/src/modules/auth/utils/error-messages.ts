@@ -1,20 +1,26 @@
-import type { AuthErrorCode } from '@quantum/contracts/modules/auth/errors';
-import type { UserErrorCode } from '@quantum/contracts/modules/user/errors';
+import { copyFor } from '@pollium/readable-react/errors/copy';
+import { AuthErrors } from '@quantum/contracts/modules/auth/errors';
+import { UserErrors } from '@quantum/contracts/modules/user/errors';
 
-export type AuthSubmitErrorCode = AuthErrorCode | UserErrorCode;
+const expired = 'Your session has expired. Please sign in again.';
 
-export const authErrorMessages: Partial<Record<AuthSubmitErrorCode, string>> = {
-    'Authentication::EmailOrPasswordIncorrect': 'Wrong email or password.',
-    'Authentication::Disabled': 'This account is disabled.',
-    'Authentication::Unauthorized': 'Your session has expired. Please sign in again.',
-    'Authentication::InvalidToken': 'Your session has expired. Please sign in again.',
-    'Authentication::PasswordConfirmMismatch': 'The passwords do not match.',
-    'User::EmailAlreadyRegistered': 'This email is already registered.',
-    'User::UsernameAlreadyTaken': 'That username is taken. Try another one.'
-};
+export const authCopy = copyFor(AuthErrors, {
+    EmailOrPasswordIncorrect: 'Wrong email or password.',
+    Disabled: 'This account is disabled.',
+    Unauthorized: expired,
+    InvalidToken: expired,
+    Forbidden: 'You do not have permission to do this.',
+    PasswordCurrentIncorrect: 'The current password is not correct.',
+    PasswordsAreSame: 'The new password must be different from the current one.',
+    PasswordConfirmMismatch: 'The passwords do not match.',
+    UserNotFound: 'That account no longer exists.'
+}).with(copyFor(UserErrors, {
+    EmailAlreadyRegistered: 'This email is already registered.',
+    UsernameAlreadyTaken: 'That username is taken. Try another one.'
+}));
 
-export const signUpErrorFields: Partial<Record<AuthSubmitErrorCode, 'email' | 'username' | 'passwordConfirm'>> = {
+export const signUpErrorFields = {
     'User::EmailAlreadyRegistered': 'email',
     'User::UsernameAlreadyTaken': 'username',
-    'Authentication::PasswordConfirmMismatch': 'passwordConfirm'
-};
+    'Auth::PasswordConfirmMismatch': 'passwordConfirm'
+} as const;

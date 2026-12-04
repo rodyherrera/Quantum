@@ -1,11 +1,10 @@
 import { Entity, Column, Index } from 'typeorm';
 import BaseModel from '@/shared/models/BaseModel';
 import { NetworkDriver } from '@quantum/contracts/modules/docker/domain';
-import { DockerNetworkFields } from '../contracts/domain/docker';
 
 @Entity()
 @Index(['organizationId', 'name'], { unique: true })
-export default class DockerNetwork extends BaseModel implements DockerNetworkFields{
+export default class DockerNetwork extends BaseModel{
     @Column('varchar')
     name!: string;
 

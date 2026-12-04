@@ -25,7 +25,14 @@ export default class GithubRepositoryService{
             visibility: 'all',
             per_page: PER_PAGE
         });
-        return Promise.all(repositories.map((repository) => this.#toRepository(octokit, repository)));
+        return repositories.map((repository) => this.#toRepository(repository));
+    }
+
+    /* Asked for the repository the user picks, not for every repository the list shows. */
+    async listBranches(userId: number, owner: string, repo: string): Promise<string[]>{
+        const octokit = this.#accounts.createClient(await this.#accounts.requireForUser(userId));
+        const branches = await octokit.paginate(octokit.rest.repos.listBranches, { owner, repo, per_page: PER_PAGE });
+        return branches.map((branch) => branch.name);
     }
 
     async listRootFiles(userId: number, owner: string, repo: string, ref: string): Promise<string[]>{
@@ -46,12 +53,14 @@ export default class GithubRepositoryService{
 
     async detect(userId: number, owner: string, repo: string): Promise<RepositoryDetection>{
         const octokit = this.#accounts.createClient(await this.#accounts.requireForUser(userId));
-        const files = await this.#rootFileNames(octokit, owner, repo);
-        const packageJson = await this.#readPackageJson(octokit, owner, repo);
+        const [files, packageJson] = await Promise.all([
+            this.#rootFileNames(octokit, owner, repo),
+            this.#readPackageJson(octokit, owner, repo)
+        ]);
         return detectPreset(files, packageJson);
     }
 
-    async #toRepository(octokit: Octokit, repository: GithubApiRepository): Promise<GithubRepository>{
+    #toRepository(repository: GithubApiRepository): GithubRepository{
         return {
             name: repository.name,
             fullName: repository.full_name,
@@ -59,18 +68,8 @@ export default class GithubRepositoryService{
             private: repository.private,
             defaultBranch: repository.default_branch,
             htmlUrl: repository.html_url,
-            description: repository.description,
-            branches: await this.#branchNames(octokit, repository.owner.login, repository.name)
+            description: repository.description
         };
-    }
-
-    async #branchNames(octokit: Octokit, owner: string, repo: string): Promise<string[]>{
-        const branches = await octokit.paginate(octokit.rest.repos.listBranches, {
-            owner,
-            repo,
-            per_page: PER_PAGE
-        });
-        return branches.map((branch) => branch.name);
     }
 
     async #rootFileNames(octokit: Octokit, owner: string, repo: string, ref?: string): Promise<string[]>{

@@ -1,8 +1,9 @@
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { flushEvents, useApp } from '@tests/harness';
 import { seed } from '@tests/Seed';
-import { eventBus } from '@/shared/events/EventBus';
 import Project from '@/modules/project/models/Project';
+import Metric from '@/modules/metric/models/Metric';
 import type { ResourceChangedPayload } from '../contracts/types/events';
 
 useApp();
@@ -44,6 +45,20 @@ describe('ResourceChangeSubscriber', () => {
         await project.remove();
         await flushEvents();
         expect(changes).toEqual([{ entity: 'Project', action: 'removed', organizationId: org.id }]);
+    });
+
+    it('stays silent for metric samples', async () => {
+        const { org } = await seed.orgContext();
+        changes.length = 0;
+
+        await Metric.create({
+            organizationId: org.id, containerId: null, repositoryId: null, projectId: null, userId: null, nodeId: 'local',
+            cpuPercent: 1, memUsage: 1, memLimit: 1, memPercent: 1, netRx: 0, netTx: 0, blkRead: 0, blkWrite: 0, pids: 1,
+            ts: new Date()
+        }).save();
+        await flushEvents();
+
+        expect(changes).toEqual([]);
     });
 
     it('stays silent for a row that carries no organization', async () => {

@@ -1,3 +1,5 @@
+import { TemplateInstallErrors } from '@quantum/contracts/modules/template/errors';
+import { logger } from '@pollium/readable/app/logger';
 import path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { In, Not } from 'typeorm';
@@ -10,11 +12,13 @@ import PortBinding from '@/modules/docker/models/PortBinding';
 import ActivityStepContext from '@/modules/activity/services/ActivityStepContext';
 import { installInputs, installSpec, serviceEnvironment } from '@/modules/template/services/installEnvironment';
 import { composeToSpec, interpolateCompose } from '@/modules/template/services/composeSpec';
-import { TemplateInstallError } from '@/modules/template/contracts/domain/errors';
 import { checkoutRepository } from '../build/SourceCheckout';
 import { buildComposeImage, composeImageFingerprint, imageExists, insideSource } from '../build/composeBuild';
 import ImageSweep from '../build/ImageSweep';
 import { getDockerHost } from '../DockerHost';
+import { pullImage } from '../pullImage';
+import { mapLimit } from '@/shared/concurrency';
+import { dependencyWaves } from '@/modules/template/services/dependencyWaves';
 import { shellSplit } from '../shellSplit';
 import ContainerOps from '../ContainerOps';
 import { materializeNetwork, teardownNetwork } from '../NetworkOps';
@@ -24,7 +28,6 @@ import { failureMessage } from '../failureMessage';
 import { TemplateInstallStatus } from '@quantum/contracts/modules/template/domain';
 import { NetworkDriver, PortBindingProtocol } from '@quantum/contracts/modules/docker/domain';
 import { JobType } from '@quantum/contracts/modules/deployment/domain';
-import { logger } from '@/shared/utils/Logger';
 import type {
     TemplateInstallPort,
     TemplateInstallService as InstalledService,
@@ -48,23 +51,10 @@ const splitImage = (ref: string): { name: string; tag: string } => {
     return { name: ref, tag: 'latest' };
 };
 
-const orderServices = (spec: TemplateSpec): Array<[string, TemplateServiceSpec]> => {
-    const services = spec.services ?? {};
-    const ordered: Array<[string, TemplateServiceSpec]> = [];
-    const done = new Set<string>();
+type PlannedService = { name: string; spec: TemplateServiceSpec; ref: string };
 
-    const visit = (name: string, trail: Set<string>): void => {
-        const service = services[name];
-        if(!service || done.has(name) || trail.has(name)) return;
-        trail.add(name);
-        for(const dependency of service.depends_on ?? []) visit(dependency, trail);
-        done.add(name);
-        ordered.push([name, service]);
-    };
-
-    for(const name of Object.keys(services)) visit(name, new Set());
-    return ordered;
-};
+/* Pulls at once are bounded: they share the host's bandwidth and the registry's rate limit. */
+const PULLS_IN_FLIGHT = 3;
 
 export default class TemplateHandler{
     async run(job: Job): Promise<void>{
@@ -110,27 +100,45 @@ export default class TemplateHandler{
             await install.save();
 
             const services: InstalledService[] = [...install.services];
-
-            for(const [name, service] of orderServices(spec)){
+            const waves = dependencyWaves(spec).map((wave) => wave.map(([name, service]): PlannedService => {
                 const ref = built.get(name) ?? service.image ?? (service.engine !== undefined ? ENGINE_IMAGE[service.engine] : undefined);
                 if(ref === undefined) throw new Error(`Template::Service::ImageRequired::${name}`);
+                return { name, spec: service, ref };
+            }));
+            const planned = waves.flat();
 
-                const previous = services.find((entry) => entry.name === name);
-                const entry = await activity.step(`Starting ${name} (${ref})`, () =>
-                    this.#service(install, name, service, ref, built.has(name), inputs, userId, organizationId, network, previous));
+            // Every image comes down before any service is replaced, so no running service waits on a pull.
+            const pulled = [...new Set(planned.filter(({ name }) => !built.has(name)).map(({ ref }) => ref))];
+            if(pulled.length > 0){
+                const docker = getDockerHost(install.nodeId).client();
+                await activity.step(`Pulling ${pulled.join(', ')}`, () =>
+                    mapLimit(pulled, PULLS_IN_FLIGHT, (ref) => pullImage(docker, ref, { organizationId, userId })));
+            }
+            const images = await this.#images(planned, built, userId, organizationId);
 
-                const index = services.findIndex((current) => current.name === name);
-                if(index >= 0) services[index] = entry;
-                else services.push(entry);
+            for(const wave of waves){
+                const outcomes = await Promise.allSettled(wave.map(({ name, spec: service, ref }) =>
+                    activity.step(`Starting ${name} (${ref})`, () => this.#service(
+                        install, name, service, ref, images.get(ref)!, inputs, userId, organizationId, network,
+                        services.find((entry) => entry.name === name)
+                    ))));
 
+                for(const outcome of outcomes){
+                    if(outcome.status !== 'fulfilled') continue;
+                    const index = services.findIndex((current) => current.name === outcome.value.name);
+                    if(index >= 0) services[index] = outcome.value;
+                    else services.push(outcome.value);
+                }
                 install.services = services;
                 await install.save();
+
+                const failed = outcomes.find((outcome) => outcome.status === 'rejected');
+                if(failed) throw failed.reason;
             }
 
             const wanted = new Set(Object.keys(spec.services ?? {}));
-            for(const stale of services.filter((service) => !wanted.has(service.name))){
-                await activity.step(`Removing ${stale.name}`, () => this.#teardownService(stale));
-            }
+            await Promise.all(services.filter((service) => !wanted.has(service.name)).map((stale) =>
+                activity.step(`Removing ${stale.name}`, () => this.#teardownService(stale))));
             install.services = services.filter((service) => wanted.has(service.name));
             await install.save();
 
@@ -193,7 +201,7 @@ export default class TemplateHandler{
             sourcePath = target;
             composeDir = path.dirname(source.composePath);
             text = await readFile(insideSource(target, source.composePath), 'utf8')
-                .catch(() => { throw TemplateInstallError.ComposeFileNotFound(source.composePath); });
+                .catch(() => { throw TemplateInstallErrors.ComposeFileNotFound(source.composePath); });
             install.compose = text;
         }
 
@@ -240,16 +248,13 @@ export default class TemplateHandler{
         name: string,
         spec: TemplateServiceSpec,
         ref: string,
-        builtLocally: boolean,
+        image: DockerImage,
         inputs: Record<string, string>,
         userId: number,
         organizationId: number,
         network: DockerNetwork,
         previous: InstalledService | undefined
     ): Promise<InstalledService>{
-        const { name: imageName, tag } = splitImage(ref);
-        const image = await this.#image(imageName, tag, userId, organizationId, builtLocally);
-
         const environment = serviceEnvironment(install, name, spec, inputs);
 
         const container = await this.#container(install, name, spec, environment, userId, organizationId, image.id, network.id, previous?.containerId ?? null);
@@ -273,6 +278,17 @@ export default class TemplateHandler{
         });
 
         return { name, kind: spec.kind ?? 'app', image: ref, containerId: container.id, ports, address: null };
+    }
+
+    /* The image row of every distinct reference, one at a time: two services of one image share a row. */
+    async #images(planned: PlannedService[], built: Map<string, string>, userId: number, organizationId: number): Promise<Map<string, DockerImage>>{
+        const images = new Map<string, DockerImage>();
+        for(const { name, ref } of planned){
+            if(images.has(ref)) continue;
+            const { name: imageName, tag } = splitImage(ref);
+            images.set(ref, await this.#image(imageName, tag, userId, organizationId, built.has(name)));
+        }
+        return images;
     }
 
     async #image(name: string, tag: string, userId: number, organizationId: number, builtLocally: boolean): Promise<DockerImage>{
@@ -362,7 +378,7 @@ export default class TemplateHandler{
         const services = (job.payload.services as InstalledService[] | undefined) ?? [];
         const networkId = job.payload.networkId as number | null | undefined;
 
-        for(const service of services) await this.#teardownService(service);
+        await Promise.all(services.map((service) => this.#teardownService(service)));
 
         if(networkId !== undefined && networkId !== null){
             const network = await DockerNetwork.findOneBy({ id: networkId });

@@ -1,4 +1,4 @@
-import { del, get, post } from '../../shared/routing';
+import { del, get, post } from '@pollium/readable-contracts/routing';
 import type { ConnectionStringOutput, CreateDatabaseInput, RestoreDatabaseInput } from './http';
 import type { Database } from './domain';
 

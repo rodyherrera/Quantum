@@ -1,13 +1,13 @@
 import { Entity, Column, Index } from 'typeorm';
 import BaseModel from '@/shared/models/BaseModel';
-import { MetricFields } from '../contracts/domain/metric';
 
 @Entity()
 @Index(['containerId', 'ts'])
 @Index(['repositoryId', 'ts'])
 @Index(['projectId', 'ts'])
 @Index(['organizationId', 'ts'])
-export default class Metric extends BaseModel implements MetricFields{
+@Index(['ts'])
+export default class Metric extends BaseModel{
     @Column({ type: 'int', nullable: true })
     organizationId!: number | null;
 

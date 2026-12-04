@@ -1,12 +1,11 @@
 import { Entity, Column, Index } from 'typeorm';
 import BaseModel from '@/shared/models/BaseModel';
 import { JobStatus, JobType } from '@quantum/contracts/modules/deployment/domain';
-import { JobFields } from '../contracts/domain/deployment';
 
 @Entity()
 @Index(['status', 'runAt'])
 @Index(['lockKey'])
-export default class Job extends BaseModel implements JobFields{
+export default class Job extends BaseModel{
     @Column('varchar')
     type!: JobType;
 

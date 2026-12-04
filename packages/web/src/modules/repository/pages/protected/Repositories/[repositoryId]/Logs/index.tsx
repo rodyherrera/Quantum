@@ -1,5 +1,6 @@
 import { useParams } from 'react-router-dom';
 import LogsTerminal from '@/shared/components/terminal/LogsTerminal';
+import { repositoryLogsGateway } from '@quantum/contracts/modules/repository/logs';
 
 const Logs = () => {
     const { repositoryId } = useParams<{ repositoryId: string }>();
@@ -7,7 +8,7 @@ const Logs = () => {
 
     return (
         <LogsTerminal
-            channelPath={`/repository/${repositoryId}/logs`}
+            gateway={repositoryLogsGateway(Number(repositoryId))}
             description='Output from the process serving this deployment.'
         />
     );

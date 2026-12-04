@@ -15,7 +15,7 @@ interface ListPageShellProps{
     skeleton?: ReactNode;
     error?: Error | undefined;
     errorTitle: string;
-    getErrorDescription: (error: Error) => string;
+    getErrorDescription: (error: Error) => string | null;
     onRetry: () => void;
     showPrompt?: boolean;
     prompt?: ListPageStateSpec;
@@ -57,7 +57,7 @@ const ListPageShell = ({
     if(loading) return <>{skeleton ?? <TableSkeleton />}</>;
 
     if(error !== undefined){
-        return wrap(<ErrorState title={errorTitle} description={getErrorDescription(error)} onRetry={onRetry} />);
+        return wrap(<ErrorState title={errorTitle} description={getErrorDescription(error) ?? ''} onRetry={onRetry} />);
     }
 
     if(isEmpty && empty !== undefined){

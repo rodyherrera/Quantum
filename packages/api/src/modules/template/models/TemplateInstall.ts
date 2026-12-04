@@ -1,12 +1,12 @@
-import { Entity, Column } from 'typeorm';
+import { Hidden } from '@pollium/readable/database/models';
+import { Entity, Column, Index } from 'typeorm';
 import BaseModel from '@/shared/models/BaseModel';
-import { Hidden } from '@/shared/models/Hidden';
 import { TemplateInstallStatus } from '@quantum/contracts/modules/template/domain';
-import { TemplateInstallFields } from '../contracts/domain/template';
 import type { ServiceEnvironment, StackSource, TemplateInstallService, TemplateSpec } from '@quantum/contracts/modules/template/domain';
 
 @Entity()
-export default class TemplateInstall extends BaseModel implements TemplateInstallFields{
+@Index(['projectId'])
+export default class TemplateInstall extends BaseModel{
     @Column({ type: 'int', nullable: true })
     templateId!: number | null;
 

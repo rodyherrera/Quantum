@@ -3,6 +3,7 @@ import PageBody from '@/shared/components/layout/PageBody';
 import EmptyState from '@/shared/components/EmptyState';
 import CenterState from '@/shared/components/CenterState';
 import ShellTerminal from '@/shared/components/terminal/ShellTerminal';
+import { templateTerminalGateway } from '@quantum/contracts/modules/template/gateway';
 import ServicePicker from '@/modules/template/components/ServicePicker';
 import type { TemplateInstall } from '@quantum/contracts/modules/template/domain';
 
@@ -30,7 +31,7 @@ const InstallShell = () => {
         <PageBody fill>
             <ShellTerminal
                 key={service}
-                channelPath={`/template/install/${installId}/terminal`}
+                gateway={templateTerminalGateway(Number(installId))}
                 joinPayload={{ service }}
                 actions={<ServicePicker services={install.services} value={service} onChange={(name) => setParams({ service: name })} />}
                 description={`Interactive session inside the ${service} container.`}

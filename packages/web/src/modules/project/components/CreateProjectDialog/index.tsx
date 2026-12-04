@@ -1,27 +1,25 @@
 import typia from 'typia';
+import { useForm } from '@pollium/readable-react/forms/useForm';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
 import SingleFieldDialog from '@/shared/components/SingleFieldDialog';
-import { useForm } from '@/shared/hooks/forms/use-form';
-import { projectApi } from '@/modules/project/api/api';
-import { projectErrorMessages } from '@/modules/project/utils/error-messages';
+import { projectRoutes } from '@quantum/contracts/modules/project/routes';
+import { projectCopy } from '@/modules/project/utils/error-messages';
 import type { CreateProjectInput } from '@quantum/contracts/modules/project/http';
 
 interface CreateProjectDialogProps{
     organizationId: number;
     isOpen: boolean;
     onClose: (isOpen: boolean) => void;
-    onCreated: () => void;
 }
 
-const CreateProjectDialog = ({ organizationId, isOpen, onClose, onCreated }: CreateProjectDialogProps) => {
-    const form = useForm<CreateProjectInput>({
+const CreateProjectDialog = ({ organizationId, isOpen, onClose }: CreateProjectDialogProps) => {
+    const create = useMutation(projectRoutes.create, { path: { orgId: organizationId } });
+    const form = useForm({
+        initial: { name: '' } as CreateProjectInput,
         validate: typia.createValidate<CreateProjectInput>(),
-        submitErrorMessages: projectErrorMessages,
-        initialValues: { name: '' },
-        onSubmit: async (values) => {
-            await projectApi.create({ path: { orgId: organizationId }, body: { name: values.name.trim() } });
-            onCreated();
-            onClose(false);
-        }
+        copy: projectCopy,
+        submit: ({ name }) => create.run({ body: { name: name.trim() } }),
+        onDone: () => onClose(false)
     });
 
     return (

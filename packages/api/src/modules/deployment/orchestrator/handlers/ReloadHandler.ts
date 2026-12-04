@@ -1,6 +1,6 @@
+import { logger } from '@pollium/readable/app/logger';
 import DockerContainer from '@/modules/docker/models/DockerContainer';
 import ContainerOps from '../ContainerOps';
-import { logger } from '@/shared/utils/Logger';
 import type Job from '../../models/Job';
 
 export default class ReloadHandler{

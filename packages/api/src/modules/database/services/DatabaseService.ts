@@ -1,13 +1,13 @@
+import { eventBus } from '@pollium/readable/events/EventBus';
+import { DatabaseErrors } from '@quantum/contracts/modules/database/errors';
 import { randomBytes } from 'node:crypto';
 import { v4 } from 'uuid';
-import { eventBus } from '@/shared/events/EventBus';
-import { saveOrConflict } from '@/shared/models/isUniqueViolation';
+import { saveOrConflict } from '@/shared/models/saveOrConflict';
 import { assertOrg, assertProject } from '@/shared/tenancy';
-import SecretCipher from '@/shared/services/SecretCipher';
+import { secretCipher } from '@/shared/services/SecretCipher';
 import Project from '@/modules/project/models/Project';
 import { containerAddresses } from '@/modules/docker/services/containerAddress';
 import Database from '../models/Database';
-import { DatabaseError } from '../contracts/domain/errors';
 import { DatabaseEngine, DatabaseStatus } from '@quantum/contracts/modules/database/domain';
 import type { Database as DatabasePayload, DatabaseCredentials } from '@quantum/contracts/modules/database/domain';
 import type { Tenant } from '@/modules/organization/contracts/types/fastify';
@@ -28,7 +28,6 @@ const ENGINE_SPECS: Record<DatabaseEngine, EngineSpec> = {
 };
 
 export default class DatabaseService{
-    #cipher = new SecretCipher();
 
     async listForProject(tenant: Tenant, projectId: number): Promise<DatabasePayload[]>{
         const project = await this.#resolveProject(tenant, projectId);
@@ -56,10 +55,10 @@ export default class DatabaseService{
             userId,
             nodeId: 'local',
             status: DatabaseStatus.Pending,
-            credentialsEnc: this.#cipher.encrypt(JSON.stringify(credentials)),
-            connectionStringEnc: this.#cipher.encrypt(connectionString),
+            credentialsEnc: secretCipher.encrypt(JSON.stringify(credentials)),
+            connectionStringEnc: secretCipher.encrypt(connectionString),
             backups: []
-        }).save(), DatabaseError.NameAlreadyTaken);
+        }).save(), DatabaseErrors.NameAlreadyTaken);
 
         this.#requestProvision(database.id, 'create', userId);
         return database;
@@ -67,8 +66,8 @@ export default class DatabaseService{
 
     async getOwned(tenant: Tenant, databaseId: number): Promise<Database>{
         const database = await Database.findOneBy({ id: databaseId });
-        if(!database) throw DatabaseError.NotFound();
-        assertProject(tenant, database.projectId, DatabaseError.Forbidden);
+        if(!database) throw DatabaseErrors.NotFound();
+        assertProject(tenant, database.projectId, DatabaseErrors.Forbidden);
         return database;
     }
 
@@ -84,8 +83,8 @@ export default class DatabaseService{
 
     async connectionString(tenant: Tenant, databaseId: number): Promise<ConnectionStringOutput>{
         const database = await this.getOwned(tenant, databaseId);
-        if(database.connectionStringEnc === null) throw DatabaseError.NotFound('ConnectionString');
-        return { connectionString: this.#cipher.decrypt(database.connectionStringEnc) };
+        if(database.connectionStringEnc === null) throw DatabaseErrors.NotFound('ConnectionString');
+        return { connectionString: secretCipher.decrypt(database.connectionStringEnc) };
     }
 
     async remove(userId: number, tenant: Tenant, databaseId: number): Promise<void>{
@@ -121,8 +120,8 @@ export default class DatabaseService{
 
     async #resolveProject(tenant: Tenant, projectId: number): Promise<Project>{
         const project = await Project.findOneBy({ id: projectId });
-        if(!project) throw DatabaseError.NotFound('Project');
-        assertOrg(tenant, project.organizationId, () => DatabaseError.Forbidden('Project'));
+        if(!project) throw DatabaseErrors.NotFound('Project');
+        assertOrg(tenant, project.organizationId, () => DatabaseErrors.Forbidden('Project'));
         return project;
     }
 

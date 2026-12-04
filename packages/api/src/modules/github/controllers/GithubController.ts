@@ -1,16 +1,15 @@
-import BaseController from '@/shared/controllers/BaseController';
-import RedirectResponse from '@/shared/controllers/RedirectResponse';
-import { Route } from '@/shared/controllers/Route';
-import { Param, Query } from '@/shared/controllers/RequestParams';
-import { Middleware } from '@/shared/middlewares/Middleware';
+import BaseController, { Route } from '@pollium/readable/http/Controller';
+import { RedirectResponse } from '@pollium/readable/http/responses';
+import { Param, Query } from '@pollium/readable/http/params';
+import { Middleware } from '@pollium/readable/http/middleware';
+import { AuthenticatedRoute } from '@pollium/readable/auth/guards';
+import { GithubErrors } from '@quantum/contracts/modules/github/errors';
 import { config } from '@/shared/config';
-import { AuthenticatedRoute } from '@/modules/auth/middlewares/AuthenticatedRoute';
 import { CurrentUser } from '@/modules/auth/middlewares/CurrentUser';
 import GithubAccountService from '../services/GithubAccountService';
 import GithubOAuthService from '../services/GithubOAuthService';
 import GithubRepositoryService from '../services/GithubRepositoryService';
 import OAuthStateService from '../services/OAuthStateService';
-import { GithubError } from '../contracts/domain/errors';
 import { githubRoutes } from '@quantum/contracts/modules/github/routes';
 import type { GithubOAuthCallbackQuery } from '@quantum/contracts/modules/github/http';
 
@@ -29,7 +28,7 @@ export default class GithubController extends BaseController{
     @Route(githubRoutes.oauthCallback)
     async callback(@Query() query: GithubOAuthCallbackQuery){
         const userId = this.#state.consume(query.state ?? '');
-        if(!query.code) throw GithubError.ExchangeFailed();
+        if(!query.code) throw GithubErrors.ExchangeFailed();
 
         const accessToken = await this.#oauth.exchange(query.code);
         const profile = await this.#accounts.fetchProfile(accessToken);
@@ -48,6 +47,12 @@ export default class GithubController extends BaseController{
     @Middleware(AuthenticatedRoute)
     repositories(@CurrentUser() userId: number){
         return this.#repositories.listMyRepositories(userId);
+    }
+
+    @Route(githubRoutes.branches)
+    @Middleware(AuthenticatedRoute)
+    branches(@CurrentUser() userId: number, @Param('owner') owner: string, @Param('repo') repo: string){
+        return this.#repositories.listBranches(userId, owner, repo);
     }
 
     @Route(githubRoutes.detect)

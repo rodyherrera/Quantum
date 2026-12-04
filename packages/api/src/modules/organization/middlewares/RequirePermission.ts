@@ -1,6 +1,6 @@
-import { MiddlewareFn } from '@/shared/middlewares/Middleware';
+import { MiddlewareFn } from '@pollium/readable/http/middleware';
+import { TenancyErrors } from '@quantum/contracts/modules/organization/errors';
 import { OrganizationRole } from '@quantum/contracts/modules/organization/domain';
-import { TenancyError } from '../contracts/domain/errors';
 
 export type TenantAction =
     | 'read'
@@ -25,6 +25,6 @@ export const RequirePermission = (action: TenantAction): MiddlewareFn => (req) =
     const tenant = req.tenant;
     if(tenant?.isPlatformAdmin) return;
     if(!tenant || !PERMISSIONS[tenant.role].has(action)){
-        throw TenancyError.InsufficientPermissions();
+        throw TenancyErrors.InsufficientPermissions();
     }
 };

@@ -1,13 +1,12 @@
 import { Entity, Column, Index } from 'typeorm';
 import BaseModel from '@/shared/models/BaseModel';
 import { ActivityLevel } from '@quantum/contracts/modules/activity/domain';
-import { ActivityEventFields } from '../contracts/domain/activity';
 
 @Entity()
 @Index(['organizationId', 'ts'])
 @Index(['userId', 'ts'])
 @Index(['correlationId', 'ts'])
-export default class ActivityEvent extends BaseModel implements ActivityEventFields{
+export default class ActivityEvent extends BaseModel{
     @Column({ type: 'int', nullable: true })
     organizationId!: number | null;
 

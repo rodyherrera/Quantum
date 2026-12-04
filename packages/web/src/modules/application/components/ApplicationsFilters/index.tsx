@@ -1,6 +1,5 @@
 import { Input, Label, TextField } from '@heroui/react';
 import { Search } from 'lucide-react';
-import Toolbar from '@/shared/components/layout/Toolbar';
 import EntitySelect from '@/shared/components/EntitySelect';
 import type { Project } from '@quantum/contracts/modules/project/domain';
 
@@ -15,7 +14,7 @@ interface ApplicationsFiltersProps{
 }
 
 const ApplicationsFilters = ({ projects, projectId, search, shown, total, onProjectChange, onSearchChange }: ApplicationsFiltersProps) => (
-    <Toolbar>
+    <div className='flex min-h-10 shrink-0 flex-wrap items-center gap-2 border-b border-separator px-4 py-1.5'>
         <div className='w-48'>
             <EntitySelect
                 items={projects}
@@ -35,7 +34,7 @@ const ApplicationsFilters = ({ projects, projectId, search, shown, total, onProj
         </TextField>
 
         <span className='ml-auto text-xs tabular-nums text-subtle'>{shown === total ? `${total} applications` : `${shown} of ${total}`}</span>
-    </Toolbar>
+    </div>
 );
 
 export default ApplicationsFilters;

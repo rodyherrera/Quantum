@@ -1,4 +1,4 @@
-import { del, get, patch, post } from '../../shared/routing';
+import { del, get, patch, post } from '@pollium/readable-contracts/routing';
 import type { UpdateDeploymentInput } from './http';
 import type { RepositoryOperationInput } from '../repository/http';
 import type { Deployment, DeploymentAccepted, DeploymentEnvironment } from './domain';

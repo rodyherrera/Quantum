@@ -2,11 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import CreateStack from '@/modules/template/pages/protected/Compose/Create';
-import { templateInstallApi } from '@/modules/template/api/api';
-import { githubApi } from '@/modules/github/api/api';
 import { useTenantStore } from '@/shared/store/tenant';
 import { resetStores } from '@/shared/tests/store-reset';
-import { respondWith } from '@/shared/tests/fetch-stub';
+import { capturedRequests, routeFetch } from '@/shared/tests/fetch-stub';
+import type { StubAnswer } from '@/shared/tests/fetch-stub';
 import { COMPOSE_STARTER } from '@/modules/template/utils/compose-starter';
 import type { Root } from 'react-dom/client';
 import type { Project } from '@quantum/contracts/modules/project/domain';
@@ -26,7 +25,7 @@ const PROJECT: Project = {
 
 const LEARN: GithubRepository = {
     name: 'learn', fullName: 'pollium/learn', owner: 'pollium', private: true, defaultBranch: 'main',
-    htmlUrl: 'https://github.com/pollium/learn', description: null, branches: ['main', 'dev']
+    htmlUrl: 'https://github.com/pollium/learn', description: null
 };
 
 let container: HTMLDivElement | undefined;
@@ -70,27 +69,34 @@ afterEach(async () => {
     await act(async () => { root?.unmount(); });
     container?.remove();
     navigate.mockReset();
-    vi.restoreAllMocks();
+    capturedRequests.length = 0;
     resetStores();
 });
 
 describe('deploy a stack', () => {
-    const stub = () => {
+    const stub = (routes: Record<string, StubAnswer>) => {
         useTenantStore.getState().setOrganizationId(3);
-        respondWith(200, { data: [PROJECT] });
+        routeFetch({ 'GET /project/organization/3': [200, { data: [PROJECT] }], ...routes });
+    };
+
+    const sent = async (method: string, path: string): Promise<unknown> => {
+        const request = capturedRequests.find((entry) => entry.method === method && new URL(entry.url).pathname === path);
+        return request === undefined ? undefined : request.clone().json();
     };
 
     it('starts from a repository, reads its compose file and deploys with the variables it needs', async () => {
-        stub();
-        vi.spyOn(githubApi, 'account').mockResolvedValue({ organizationAccessUrl: 'https://github.com/settings/connections/applications/abc', scopes: ['repo', 'user', 'read:packages'] } as never);
-        vi.spyOn(githubApi, 'repositories').mockResolvedValue([LEARN]);
-        vi.spyOn(templateInstallApi, 'inspectSource').mockResolvedValue({
-            composeFiles: ['docker-compose.yml', 'compose.dokploy.yml'],
-            composePath: 'docker-compose.yml',
-            variables: [{ name: 'DATABASE_URL', required: true }, { name: 'JWT_SECRET', required: true }, { name: 'PG_VERSION', required: false }],
-            problem: null
+        stub({
+            'GET /github/account': [200, { data: { organizationAccessUrl: 'https://github.com/settings/connections/applications/abc', scopes: ['repo', 'user', 'read:packages'] } }],
+            'GET /github/repository': [200, { data: [LEARN] }],
+            'GET /github/repository/pollium/learn/branches': [200, { data: ['main', 'dev'] }],
+            'POST /template/source/inspect': [200, { data: {
+                composeFiles: ['docker-compose.yml', 'compose.dokploy.yml'],
+                composePath: 'docker-compose.yml',
+                variables: [{ name: 'DATABASE_URL', required: true }, { name: 'JWT_SECRET', required: true }, { name: 'PG_VERSION', required: false }],
+                problem: null
+            } }],
+            'POST /template/install/project/7/source': [200, { data: { id: 11 } }]
         });
-        const create = vi.spyOn(templateInstallApi, 'createFromSource').mockResolvedValue({ id: 11 } as never);
         await render();
 
         const combo = container?.querySelector('input');
@@ -121,21 +127,19 @@ describe('deploy a stack', () => {
         await act(async () => { button('Deploy').click(); });
         await settle();
 
-        expect(create).toHaveBeenCalledWith({
-            path: { projectId: 7 },
-            body: {
-                name: 'learn', owner: 'pollium', repo: 'learn', branch: 'main', composePath: 'docker-compose.yml',
-                deployOn: 'push', variables: { DATABASE_URL: 'postgres://db/learn', JWT_SECRET: expect.stringMatching(/^[0-9a-f]{64}$/) }
-            }
+        expect(await sent('POST', '/template/install/project/7/source')).toEqual({
+            name: 'learn', owner: 'pollium', repo: 'learn', branch: 'main', composePath: 'docker-compose.yml',
+            deployOn: 'push', variables: { DATABASE_URL: 'postgres://db/learn', JWT_SECRET: expect.stringMatching(/^[0-9a-f]{64}$/) }
         });
         expect(navigate).toHaveBeenCalledWith('/installs/11/services');
     });
 
     it('still lets you paste a compose file and waits for a name before deploying', async () => {
-        stub();
-        vi.spyOn(githubApi, 'account').mockResolvedValue({} as never);
-        vi.spyOn(githubApi, 'repositories').mockResolvedValue([]);
-        const create = vi.spyOn(templateInstallApi, 'createCompose').mockResolvedValue({ id: 12 } as never);
+        stub({
+            'GET /github/account': [200, { data: {} }],
+            'GET /github/repository': [200, { data: [] }],
+            'POST /template/install/project/7/compose': [200, { data: { id: 12 } }]
+        });
         await render();
 
         await act(async () => { button('Paste a compose file').click(); });
@@ -151,7 +155,7 @@ describe('deploy a stack', () => {
         await act(async () => { button('Deploy').click(); });
         await settle();
 
-        expect(create).toHaveBeenCalledWith({ path: { projectId: 7 }, body: { name: 'shop', compose: COMPOSE_STARTER } });
+        expect(await sent('POST', '/template/install/project/7/compose')).toEqual({ name: 'shop', compose: COMPOSE_STARTER });
         expect(navigate).toHaveBeenCalledWith('/applications?project=7');
     });
 });

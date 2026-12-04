@@ -1,6 +1,6 @@
-import type { ErrorCode, ErrorTable } from '../../shared/errors';
+import { defineErrors, type ErrorCode } from '@pollium/readable-contracts/errors';
 
-export const CodespaceErrors = {
+export const CodespaceErrors = defineErrors({
     domain: 'Codespace',
     causes: {
         NotFound: 404,
@@ -8,6 +8,6 @@ export const CodespaceErrors = {
         ProvisionFailed: 500,
         TargetNotReady: 409
     }
-} as const satisfies ErrorTable;
+});
 
 export type CodespaceErrorCode = ErrorCode<typeof CodespaceErrors>;

@@ -1,9 +1,9 @@
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { useApp, flushEvents } from '@tests/harness';
 import { request, expectError, route } from '@tests/request';
 import { seed } from '@tests/Seed';
-import { eventBus } from '@/shared/events/EventBus';
-import SecretCipher from '@/shared/services/SecretCipher';
+import { secretCipher } from '@/shared/services/SecretCipher';
 import { databaseRoutes } from '@quantum/contracts/modules/database/routes';
 import { DatabaseEngine, DatabaseStatus } from '@quantum/contracts/modules/database/domain';
 import { OrganizationRole } from '@quantum/contracts/modules/organization/domain';
@@ -29,7 +29,7 @@ describe('database', () => {
     it('rejects unauthenticated requests', async () => {
         const res = await request(ctx.app, databaseRoutes.listByProject, { params: { projectId: 1 } });
 
-        expectError(res, 401, 'Authentication::Unauthorized');
+        expectError(res, 401, 'Auth::Unauthorized');
     });
 
     it('creates a database with defaults and keeps secrets hidden', async () => {
@@ -186,7 +186,7 @@ describe('database', () => {
         const row = await Database.findOneByOrFail({ id: created.data().id });
         if(row.credentialsEnc === null) throw new Error('credentials missing');
 
-        const credentials = JSON.parse(new SecretCipher().decrypt(row.credentialsEnc)) as DatabaseCredentials;
+        const credentials = JSON.parse(secretCipher.decrypt(row.credentialsEnc)) as DatabaseCredentials;
         const connectionString = res.data().connectionString;
         expect(connectionString).toContain(credentials.username);
         expect(connectionString).toContain(credentials.password);

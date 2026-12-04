@@ -1,32 +1,25 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@heroui/react';
 import CodespaceAccessDialog from '@/modules/codespace/components/CodespaceAccessDialog';
-import { useQuery } from '@/shared/hooks/api/use-query';
-import { usePolledQuery } from '@/shared/hooks/api/use-polled-query';
-import { useMutation } from '@/shared/hooks/api/use-mutation';
-import { codespaceApi } from '@/modules/codespace/api/api';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { codespaceRoutes } from '@quantum/contracts/modules/codespace/routes';
 import { isCodespaceTransient } from '@/modules/codespace/utils/status';
-import { codespaceErrorMessages } from '@/modules/codespace/utils/error-messages';
+import { codespaceCopy as copy } from '@/modules/codespace/utils/error-messages';
 import { isNotFound } from '@/shared/utils/errors';
-import { errorCopy } from '@/shared/utils/error-copy';
 import { CodespaceStatus } from '@quantum/contracts/modules/codespace/domain';
 import type { Codespace } from '@quantum/contracts/modules/codespace/domain';
-
-const copy = errorCopy(codespaceErrorMessages);
 
 export type WorkspaceTarget =
     | { kind: 'repository'; id: number }
     | { kind: 'install'; id: number };
 
-const lookup = (kind: WorkspaceTarget['kind'], id: number) =>
-    kind === 'repository'
-        ? codespaceApi.forRepository({ path: { repositoryId: id } })
-        : codespaceApi.forInstall({ path: { installId: id } });
+const ENDPOINTS = {
+    repository: { lookup: codespaceRoutes.forRepository, open: codespaceRoutes.openForRepository },
+    install: { lookup: codespaceRoutes.forInstall, open: codespaceRoutes.openForInstall }
+} as const;
 
-const open = (kind: WorkspaceTarget['kind'], id: number) =>
-    kind === 'repository'
-        ? codespaceApi.openForRepository({ path: { repositoryId: id } })
-        : codespaceApi.openForInstall({ path: { installId: id } });
+const pathOf = ({ kind, id }: WorkspaceTarget) => (kind === 'repository' ? { repositoryId: id } : { installId: id });
 
 const labelFor = (codespace: Codespace | null): string => {
     if(codespace === null) return 'Open in VS Code';
@@ -40,23 +33,17 @@ interface WorkspaceButtonProps{
 }
 
 const WorkspaceButton = ({ target }: WorkspaceButtonProps) => {
-    const query = useQuery(lookup, [target.kind, target.id]);
-    const workspace = usePolledQuery(query, { while: (data) => isCodespaceTransient(data.status), everyMs: 3000 });
+    const { lookup, open } = ENDPOINTS[target.kind];
+    const path = pathOf(target);
+    // A workspace that is still starting is asked about until it settles; nothing else tells when it does.
+    const workspace = useQuery(lookup, { path }, {
+        pollMs: (data) => data !== null && isCodespaceTransient(data.status) ? 3000 : false
+    });
     const [awaiting, setAwaiting] = useState(false);
     const [showAccess, setShowAccess] = useState(false);
 
-    const launch = useMutation(() => open(target.kind, target.id), {
-        onSuccess: () => {
-            setAwaiting(true);
-            workspace.reload();
-        }
-    });
-    const stop = useMutation((id: number) => codespaceApi.stop({ path: { id } }), {
-        onSuccess: () => {
-            setShowAccess(false);
-            workspace.reload();
-        }
-    });
+    const launch = useMutation(open, { path, onSuccess: () => setAwaiting(true) });
+    const stop = useMutation(codespaceRoutes.stop, { invalidates: [lookup], onSuccess: () => setShowAccess(false) });
 
     const codespace = workspace.error !== undefined && isNotFound(workspace.error) ? null : workspace.data;
     const running = codespace?.status === CodespaceStatus.Running;
@@ -75,7 +62,7 @@ const WorkspaceButton = ({ target }: WorkspaceButtonProps) => {
             <Button
                 variant='secondary'
                 isPending={busy}
-                isDisabled={workspace.loading}
+                isDisabled={workspace.loading && workspace.data === null}
                 onPress={() => { if(running) setShowAccess(true); else void launch.run().catch(() => undefined); }}
             >
                 {labelFor(codespace)}
@@ -86,7 +73,7 @@ const WorkspaceButton = ({ target }: WorkspaceButtonProps) => {
             <CodespaceAccessDialog
                 codespace={showAccess && running ? codespace : null}
                 onClose={() => setShowAccess(false)}
-                onStop={codespace === null ? undefined : () => { void stop.run(codespace.id).catch(() => undefined); }}
+                onStop={codespace === null ? undefined : () => { void stop.run({ path: { id: codespace.id } }).catch(() => undefined); }}
                 isStopping={stop.loading}
             />
         </div>

@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { FieldsSkeleton } from '@/shared/components/skeletons';
 import { Button, Chip } from '@heroui/react';
-import { useSession } from '@/modules/auth/hooks/use-session';
+import { useCurrentUser } from '@/modules/auth/hooks/use-current-user';
 import PageBar from '@/shared/components/layout/PageBar';
 import PageBody from '@/shared/components/layout/PageBody';
 import PageIntro from '@/shared/components/layout/PageIntro';
@@ -16,7 +16,7 @@ const ROLE_LABEL: Record<UserRole, string> = {
 };
 
 const Account = () => {
-    const { user } = useSession();
+    const user = useCurrentUser();
     const navigate = useNavigate();
 
     return (

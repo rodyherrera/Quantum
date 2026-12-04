@@ -1,11 +1,11 @@
+import { logger } from '@pollium/readable/app/logger';
 import { execFile } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
 import path from 'node:path';
-import SecretCipher from '@/shared/services/SecretCipher';
+import { secretCipher } from '@/shared/services/SecretCipher';
 import GithubAccount from '@/modules/github/models/GithubAccount';
-import { logger } from '@/shared/utils/Logger';
 
 const run = promisify(execFile);
 
@@ -42,7 +42,7 @@ const tokenFor = async (userId: number): Promise<string | null> => {
     if(account === null) return null;
 
     try{
-        return new SecretCipher().decrypt(account.accessToken);
+        return secretCipher.decrypt(account.accessToken);
     }catch{
         logger.warn(`could not decrypt the GitHub token for user ${userId} — cloning as an anonymous client`,
             { scope: 'orchestrator.build' });

@@ -1,11 +1,11 @@
-import type { ErrorCode, ErrorTable } from '../../shared/errors';
+import { defineErrors, type ErrorCode } from '@pollium/readable-contracts/errors';
 
-export const UserErrors = {
+export const UserErrors = defineErrors({
     domain: 'User',
     causes: {
         UsernameAlreadyTaken: 409,
         EmailAlreadyRegistered: 409
     }
-} as const satisfies ErrorTable;
+});
 
 export type UserErrorCode = ErrorCode<typeof UserErrors>;

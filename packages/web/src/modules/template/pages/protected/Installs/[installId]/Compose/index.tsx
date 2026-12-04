@@ -6,9 +6,9 @@ import CenterState from '@/shared/components/CenterState';
 import InlineError from '@/shared/components/InlineError';
 import MonacoEditor from '@/shared/components/MonacoEditor';
 import SaveStatus from '@/shared/components/forms/SaveStatus';
-import { useMutation } from '@/shared/hooks/api/use-mutation';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
 import { useAutosave } from '@/shared/hooks/forms/use-autosave';
-import { templateInstallApi } from '@/modules/template/api/api';
+import { templateInstallRoutes } from '@quantum/contracts/modules/template/routes';
 import { composeErrorMessage } from '@/modules/template/utils/compose-error';
 import type { TemplateInstall } from '@quantum/contracts/modules/template/domain';
 
@@ -21,13 +21,13 @@ interface ComposeEditorProps{
 
 const ComposeEditor = ({ installId, compose: initial }: ComposeEditorProps) => {
     const [compose, setCompose] = useState(initial);
-    const update = useMutation((text: string) => templateInstallApi.updateCompose({ path: { id: installId }, body: { compose: text } }));
+    const update = useMutation(templateInstallRoutes.updateCompose, { path: { id: installId } });
     const saver = useAutosave<string>({
         value: compose,
         delayMs: AUTOSAVE_DELAY_MS,
         canSave: (text) => text.trim() !== '',
         save: async (text) => {
-            await update.run(text);
+            await update.run({ body: { compose: text } });
         }
     });
     const error = update.error;

@@ -1,5 +1,4 @@
-import { DefineEventGroup } from '@/shared/events/EventGroup';
-import { eventBus } from '@/shared/events/EventBus';
+import { DefineEventGroup, eventBus } from '@pollium/readable/events/EventBus';
 import CodespaceService from '../services/CodespaceService';
 import type { RepositoryDeletedPayload } from '@/modules/repository/contracts/domain/events';
 import type { TemplateUninstalledPayload } from '@/modules/template/contracts/domain/events';

@@ -1,27 +1,25 @@
 import typia from 'typia';
+import { useForm } from '@pollium/readable-react/forms/useForm';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
 import SingleFieldDialog from '@/shared/components/SingleFieldDialog';
-import { useForm } from '@/shared/hooks/forms/use-form';
-import { codespaceApi } from '@/modules/codespace/api/api';
-import { codespaceErrorMessages } from '@/modules/codespace/utils/error-messages';
+import { codespaceRoutes } from '@quantum/contracts/modules/codespace/routes';
+import { codespaceCopy } from '@/modules/codespace/utils/error-messages';
 import type { CreateCodespaceInput } from '@quantum/contracts/modules/codespace/http';
 
 interface CreateCodespaceDialogProps{
     projectId: number;
     isOpen: boolean;
     onClose: (isOpen: boolean) => void;
-    onCreated: () => void;
 }
 
-const CreateCodespaceDialog = ({ projectId, isOpen, onClose, onCreated }: CreateCodespaceDialogProps) => {
-    const form = useForm<CreateCodespaceInput>({
+const CreateCodespaceDialog = ({ projectId, isOpen, onClose }: CreateCodespaceDialogProps) => {
+    const create = useMutation(codespaceRoutes.create, { path: { projectId } });
+    const form = useForm({
+        initial: { name: '' } as CreateCodespaceInput,
         validate: typia.createValidate<CreateCodespaceInput>(),
-        submitErrorMessages: codespaceErrorMessages,
-        initialValues: { name: '' },
-        onSubmit: async (values) => {
-            await codespaceApi.create({ path: { projectId }, body: { name: values.name.trim() } });
-            onCreated();
-            onClose(false);
-        }
+        copy: codespaceCopy,
+        submit: ({ name }) => create.run({ body: { name: name.trim() } }),
+        onDone: () => onClose(false)
     });
 
     return (

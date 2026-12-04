@@ -4,14 +4,11 @@ import { Button, buttonVariants, cn } from '@heroui/react';
 import { ArrowUpRight } from 'lucide-react';
 import Modal from '@/shared/components/Modal';
 import InlineError from '@/shared/components/InlineError';
-import { useQuery } from '@/shared/hooks/api/use-query';
-import { codespaceApi } from '@/modules/codespace/api/api';
-import { codespaceErrorMessages } from '@/modules/codespace/utils/error-messages';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { codespaceRoutes } from '@quantum/contracts/modules/codespace/routes';
+import { codespaceCopy as copy } from '@/modules/codespace/utils/error-messages';
 import { copyText } from '@/shared/utils/clipboard';
-import { errorCopy } from '@/shared/utils/error-copy';
 import type { Codespace } from '@quantum/contracts/modules/codespace/domain';
-
-const copy = errorCopy(codespaceErrorMessages);
 
 interface CopyFieldProps{
     label: string;
@@ -52,7 +49,7 @@ interface CodespaceAccessDialogProps{
 }
 
 const CodespaceAccessDialog = ({ codespace, onClose, onStop, isStopping = false }: CodespaceAccessDialogProps) => {
-    const access = useQuery((codespaceId: number) => codespaceApi.access({ path: { id: codespaceId } }), [codespace?.id], { enabled: codespace !== null });
+    const access = useQuery(codespaceRoutes.access, codespace !== null && { path: { id: codespace.id } });
 
     return (
         <Modal
@@ -61,16 +58,16 @@ const CodespaceAccessDialog = ({ codespace, onClose, onStop, isStopping = false 
             title={codespace === null ? 'Access' : `Access · ${codespace.name}`}
         >
             <div className='flex flex-col gap-3.5'>
-                {access.loading && <LinesSkeleton lines={2} />}
+                {access.loading && access.data === null && <LinesSkeleton lines={2} />}
 
-                {!access.loading && access.error !== undefined && (
+                {access.data === null && access.error !== undefined && (
                     <div className='flex flex-col items-start gap-2'>
                         <InlineError>{copy(access.error)}</InlineError>
                         <Button size='sm' variant='secondary' onPress={access.reload}>Try again</Button>
                     </div>
                 )}
 
-                {!access.loading && access.error === undefined && access.data !== null && (
+                {access.data !== null && (
                     <>
                         <CopyField label='URL' value={access.data.accessUrl} />
                         <CopyField label='Password' value={access.data.password} />

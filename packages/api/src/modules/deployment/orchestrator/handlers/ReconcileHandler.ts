@@ -1,3 +1,5 @@
+import { logger } from '@pollium/readable/app/logger';
+import { mapLimit } from '@/shared/concurrency';
 import { In } from 'typeorm';
 import DockerContainer from '@/modules/docker/models/DockerContainer';
 import PortBinding from '@/modules/docker/models/PortBinding';
@@ -9,7 +11,9 @@ import { clearLeftovers } from '../Release';
 import { getDockerHost } from '../DockerHost';
 import { ContainerDesiredState, ContainerStatus } from '@quantum/contracts/modules/docker/domain';
 import { DeploymentStatus, JobStatus, JobType } from '@quantum/contracts/modules/deployment/domain';
-import { logger } from '@/shared/utils/Logger';
+
+/* Recreating a container pulls and starts it, so only a few go at once. */
+const CONTAINERS_IN_FLIGHT = 4;
 
 const DEPLOY_LOCKING_JOB_TYPES: JobType[] = [
     JobType.Deploy, JobType.Redeploy, JobType.Build, JobType.Reload,
@@ -18,19 +22,29 @@ const DEPLOY_LOCKING_JOB_TYPES: JobType[] = [
 
 export default class ReconcileHandler{
 
+    /*
+     * Looks at every container at once: the jobs in flight and the port bindings are read in one query
+     * each, and a few containers are brought back side by side, which a host coming back from a reboot
+     * needs most.
+     */
     async run(): Promise<void>{
-        const desired = await DockerContainer.find();
-        const actualNames = await this.#actualNames();
-
-        let recreated = 0;
-        let started = 0;
-        let skipped = 0;
-        for(const container of desired){
-            const outcome = await this.#reconcileOne(container, actualNames);
-            if(outcome === 'recreated') recreated++;
-            else if(outcome === 'started') started++;
-            else skipped++;
+        const [desired, actualNames, deploying, bindings] = await Promise.all([
+            DockerContainer.find(),
+            this.#actualNames(),
+            this.#repositoriesDeploying(),
+            PortBinding.find({ select: { containerId: true, externalPort: true } })
+        ]);
+        const wantedPorts = new Map<number, Set<number>>();
+        for(const { containerId, externalPort } of bindings){
+            if(!wantedPorts.has(containerId)) wantedPorts.set(containerId, new Set());
+            wantedPorts.get(containerId)!.add(externalPort);
         }
+
+        const outcomes = await mapLimit(desired, CONTAINERS_IN_FLIGHT, (container) =>
+            this.#reconcileOne(container, actualNames, deploying, wantedPorts.get(container.id) ?? new Set()));
+        const recreated = outcomes.filter((outcome) => outcome === 'recreated').length;
+        const started = outcomes.filter((outcome) => outcome === 'started').length;
+        const skipped = outcomes.length - recreated - started;
         logger.info(`reconciled — recreated ${recreated}, started ${started}, skipped ${skipped}, total ${desired.length}`, { scope: 'orchestrator.handler.reconcile' });
     }
 
@@ -44,9 +58,14 @@ export default class ReconcileHandler{
         }
     }
 
-    async #reconcileOne(container: DockerContainer, actualNames: Set<string>): Promise<'recreated' | 'started' | 'skipped'>{
+    async #reconcileOne(
+        container: DockerContainer,
+        actualNames: Set<string>,
+        deploying: Set<number>,
+        wantedPorts: Set<number>
+    ): Promise<'recreated' | 'started' | 'skipped'>{
         if(container.desiredState === ContainerDesiredState.Stopped) return 'skipped';
-        if(container.repositoryId && await this.#hasInFlightDeploy(container.repositoryId)) return 'skipped';
+        if(container.repositoryId && deploying.has(container.repositoryId)) return 'skipped';
 
         const present = container.dockerContainerName ? actualNames.has(container.dockerContainerName) : false;
         const ops = new ContainerOps(container);
@@ -55,7 +74,7 @@ export default class ReconcileHandler{
                 await this.#recreate(ops, container);
                 return 'recreated';
             }
-            if(await this.#portsDrifted(ops, container)) return await this.#replace(ops, container);
+            if(await this.#portsDrifted(ops, container, wantedPorts)) return await this.#replace(ops, container);
             if(container.status !== ContainerStatus.Running) return await this.#startOrRecreate(ops, container);
             await ops.ensureAddress();
             if(container.isRepositoryContainer){
@@ -82,9 +101,7 @@ export default class ReconcileHandler{
         }
     }
 
-    async #portsDrifted(ops: ContainerOps, container: DockerContainer): Promise<boolean>{
-        const bindings = await PortBinding.find({ where: { containerId: container.id } });
-        const wanted = new Set(bindings.map((binding) => binding.externalPort));
+    async #portsDrifted(ops: ContainerOps, container: DockerContainer, wanted: Set<number>): Promise<boolean>{
         const published = await ops.publishedPorts();
         // A repository app hands its ports to its edge, which keeps them in line on its own.
         if(container.isRepositoryContainer && published.size === 0) return false;
@@ -108,13 +125,12 @@ export default class ReconcileHandler{
         await ops.relaunchRepositoryApp();
     }
 
-    async #hasInFlightDeploy(repositoryId: number): Promise<boolean>{
-        const count = await Job.countBy({
-            repositoryId,
-            type: In(DEPLOY_LOCKING_JOB_TYPES),
-            status: In([JobStatus.Active, JobStatus.Queued, JobStatus.Delayed])
+    async #repositoriesDeploying(): Promise<Set<number>>{
+        const jobs = await Job.find({
+            where: { type: In(DEPLOY_LOCKING_JOB_TYPES), status: In([JobStatus.Active, JobStatus.Queued, JobStatus.Delayed]) },
+            select: { repositoryId: true }
         });
-        return count > 0;
+        return new Set(jobs.flatMap((job) => job.repositoryId ?? []));
     }
 
     async #lastSuccessTag(repositoryId: number): Promise<string | undefined>{

@@ -1,31 +1,32 @@
-import BaseGateway from '@/shared/gateways/BaseGateway';
-import { Channel } from '@/shared/gateways/Channel';
-import { OnMessage } from '@/shared/gateways/Gateway';
-import { Socket } from '@/shared/gateways/GatewayParams';
-import ConnectionRegistry from '@/shared/gateways/ConnectionRegistry';
-import { Middleware } from '@/shared/middlewares/Middleware';
+import BaseGateway, { Channel, Connection, OnMessage } from '@pollium/readable/gateway/Gateway';
+import { eventBus } from '@pollium/readable/events/EventBus';
+import { Middleware } from '@pollium/readable/http/middleware';
+import { SocketAuthenticatedRoute } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@/modules/auth/middlewares/CurrentUser';
-import { SocketAuthenticatedRoute } from '@/modules/auth/middlewares/SocketAuthenticatedRoute';
-import OrganizationMembership from '@/modules/organization/models/OrganizationMembership';
-import type { GatewaySocket } from '@/shared/contracts/gateway';
-import type { ActivitySubscribed } from '@quantum/contracts/modules/activity/gateway';
+import { organizationIdsOf } from '@/modules/organization/services/organizationIdsOf';
+import ActivityEvent from '../models/ActivityEvent';
+import { activityGateway, type ActivitySubscribed } from '@quantum/contracts/modules/activity/gateway';
 
-export const activityConnections = new ConnectionRegistry();
+const roomOf = (organizationId: number): string => `activity:org:${organizationId}`;
 
-export const activityRoom = (organizationId: number): string => `activity:org:${organizationId}`;
-
-@Channel('/activity/stream')
+@Channel(activityGateway.channel)
 @Middleware(SocketAuthenticatedRoute)
 export default class ActivityGateway extends BaseGateway{
-    protected readonly connections = activityConnections;
+    constructor(){
+        super();
+        eventBus.on('activity.created', ({ activityEventId }) => this.#created(activityEventId));
+    }
 
     @OnMessage('subscribe')
-    async subscribe(@CurrentUser() userId: number, @Socket() socket: GatewaySocket): Promise<ActivitySubscribed>{
-        const memberships = await OrganizationMembership.find({ where: { userId } });
-        const organizationIds = [...new Set(memberships.map((membership) => membership.organizationId))];
-        for(const organizationId of organizationIds){
-            this.connections.join(socket, activityRoom(organizationId));
-        }
+    async subscribe(@CurrentUser() userId: number, @Connection() connection: Connection): Promise<ActivitySubscribed>{
+        const organizationIds = await organizationIdsOf(userId);
+        for(const organizationId of organizationIds) this.connections.join(connection, roomOf(organizationId));
         return { organizationIds };
+    }
+
+    async #created(activityEventId: number): Promise<void>{
+        const activity = await ActivityEvent.findOneBy({ id: activityEventId });
+        if(activity?.organizationId === null || activity?.organizationId === undefined) return;
+        this.connections.sendToRoom(roomOf(activity.organizationId), { type: 'activity.created', data: activity });
     }
 }
