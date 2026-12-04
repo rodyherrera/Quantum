@@ -1,13 +1,13 @@
-import { In, IsNull } from 'typeorm';
+import { eventBus } from '@pollium/readable/events/EventBus';
+import { TenancyErrors } from '@quantum/contracts/modules/organization/errors';
+import { In } from 'typeorm';
 import { v4 } from 'uuid';
 import slugify from 'slugify';
 import User from '@/modules/user/models/User';
 import Project from '@/modules/project/models/Project';
-import { eventBus } from '@/shared/events/EventBus';
 import { OrganizationRole } from '@quantum/contracts/modules/organization/domain';
 import Organization from '../models/Organization';
 import OrganizationMembership from '../models/OrganizationMembership';
-import { TenancyError } from '../contracts/domain/errors';
 import type { Tenant } from '../contracts/types/fastify';
 import type { TenantContext } from '@quantum/contracts/modules/organization/domain';
 import type { CreateOrganizationInput, UpdateOrganizationInput } from '@quantum/contracts/modules/organization/http';
@@ -28,40 +28,30 @@ export default class OrganizationService{
             ownerId
         }).save();
 
-        await OrganizationMembership.create({
-            userId: ownerId,
-            organizationId: organization.id,
-            projectId: null,
-            role: OrganizationRole.Owner
-        }).save();
+        await Promise.all([
+            OrganizationMembership.create({
+                userId: ownerId,
+                organizationId: organization.id,
+                projectId: null,
+                role: OrganizationRole.Owner
+            }).save(),
+            this.#assignDefaultOrganization(ownerId, organization.id),
+            Project.create({
+                name: DEFAULT_PROJECT_NAME,
+                slug: this.#slug(DEFAULT_PROJECT_NAME),
+                organizationId: organization.id,
+                isDefault: true
+            }).save()
+        ]);
 
-        await this.#assignDefaultOrganization(ownerId, organization.id);
 
-        const project = await Project.create({
-            name: DEFAULT_PROJECT_NAME,
-            slug: this.#slug(DEFAULT_PROJECT_NAME),
-            organizationId: organization.id,
-            isDefault: true
-        }).save();
-
-        eventBus.emit('organization.created', {
-            organizationId: organization.id,
-            ownerId,
-            name: organization.name
-        });
-
-        eventBus.emit('project.created', {
-            projectId: project.id,
-            organizationId: project.organizationId,
-            name: project.name
-        });
 
         return organization;
     }
 
     async get(orgId: number): Promise<Organization>{
         const organization = await Organization.findOneBy({ id: orgId });
-        if(!organization) throw TenancyError.OrganizationNotFound();
+        if(!organization) throw TenancyErrors.OrganizationNotFound();
         return organization;
     }
 
@@ -79,14 +69,9 @@ export default class OrganizationService{
         eventBus.emit('organization.deleted', { organizationId: orgId });
     }
 
-    async currentFor(userId: number, tenant: Tenant): Promise<TenantContext>{
-        if(tenant.organizationId === null) throw TenancyError.OrganizationNotFound();
+    async currentFor(tenant: Tenant): Promise<TenantContext>{
+        if(tenant.organizationId === null) throw TenancyErrors.OrganizationNotFound();
         const organization = await this.get(tenant.organizationId);
-        const membership = await OrganizationMembership.findOneBy({
-            userId,
-            organizationId: organization.id,
-            projectId: IsNull()
-        });
 
         return {
             organization: {
@@ -98,7 +83,7 @@ export default class OrganizationService{
                 createdAt: organization.createdAt.toISOString(),
                 updatedAt: organization.updatedAt.toISOString()
             },
-            role: membership?.role ?? tenant.role
+            role: tenant.role
         };
     }
 

@@ -1,11 +1,10 @@
-import BaseController from '@/shared/controllers/BaseController';
-import { Route } from '@/shared/controllers/Route';
-import { Status } from '@/shared/controllers/Status';
-import { Body, NumericParam } from '@/shared/controllers/RequestParams';
-import { Middleware } from '@/shared/middlewares/Middleware';
+import BaseController, { Route, Status } from '@pollium/readable/http/Controller';
+import { Body, OrdinalParam } from '@pollium/readable/http/params';
+import { Middleware } from '@pollium/readable/http/middleware';
 import { CurrentUser } from '@/modules/auth/middlewares/CurrentUser';
 import { Tenant } from '@/modules/organization/middlewares/Tenant';
 import { TenantGuard } from '@/modules/organization/middlewares/TenantGuard';
+import { RequirePermission } from '@/modules/organization/middlewares/RequirePermission';
 import DatabaseService from '../services/DatabaseService';
 import { databaseRoutes } from '@quantum/contracts/modules/database/routes';
 import type { CreateDatabaseInput, RestoreDatabaseInput } from '@quantum/contracts/modules/database/http';
@@ -15,16 +14,16 @@ export default class DatabaseController extends BaseController{
     #service = new DatabaseService();
 
     @Route(databaseRoutes.listByProject)
-    list(@NumericParam('projectId') projectId: number, @Tenant() tenant: Tenant){
+    list(@OrdinalParam('projectId') projectId: number, @Tenant() tenant: Tenant){
         return this.#service.listForProject(tenant, projectId);
     }
 
     @Route(databaseRoutes.create)
     @Status(202)
-    @Middleware(TenantGuard('project:write'))
+    @Middleware(RequirePermission('project:write'))
     create(
         @CurrentUser() userId: number,
-        @NumericParam('projectId') projectId: number,
+        @OrdinalParam('projectId') projectId: number,
         @Tenant() tenant: Tenant,
         @Body() body: CreateDatabaseInput
     ){
@@ -32,24 +31,24 @@ export default class DatabaseController extends BaseController{
     }
 
     @Route(databaseRoutes.remove)
-    @Middleware(TenantGuard('deploy'))
-    async remove(@CurrentUser() userId: number, @NumericParam('id') id: number, @Tenant() tenant: Tenant){
+    @Middleware(RequirePermission('deploy'))
+    async remove(@CurrentUser() userId: number, @OrdinalParam('id') id: number, @Tenant() tenant: Tenant){
         await this.#service.remove(userId, tenant, id);
     }
 
     @Route(databaseRoutes.backup)
     @Status(202)
-    @Middleware(TenantGuard('deploy'))
-    async backup(@CurrentUser() userId: number, @NumericParam('id') id: number, @Tenant() tenant: Tenant){
+    @Middleware(RequirePermission('deploy'))
+    async backup(@CurrentUser() userId: number, @OrdinalParam('id') id: number, @Tenant() tenant: Tenant){
         await this.#service.backup(userId, tenant, id);
     }
 
     @Route(databaseRoutes.restore)
     @Status(202)
-    @Middleware(TenantGuard('deploy'))
+    @Middleware(RequirePermission('deploy'))
     async restore(
         @CurrentUser() userId: number,
-        @NumericParam('id') id: number,
+        @OrdinalParam('id') id: number,
         @Tenant() tenant: Tenant,
         @Body() body: RestoreDatabaseInput
     ){
@@ -57,8 +56,8 @@ export default class DatabaseController extends BaseController{
     }
 
     @Route(databaseRoutes.connectionString)
-    @Middleware(TenantGuard('deploy'))
-    connectionString(@NumericParam('id') id: number, @Tenant() tenant: Tenant){
+    @Middleware(RequirePermission('deploy'))
+    connectionString(@OrdinalParam('id') id: number, @Tenant() tenant: Tenant){
         return this.#service.connectionString(tenant, id);
     }
 }

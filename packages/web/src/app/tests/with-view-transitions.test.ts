@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { router } from '@/app/router';
+import { appRoutes } from '@pollium/readable-react/app/mount';
+import { appOptions } from '@/app/options';
 import { staysWithinLayout } from '@/app/with-view-transitions';
 import type { RouteObject } from 'react-router-dom';
 
-const routes = (): RouteObject[] => router.routes as RouteObject[];
+const routes = (): RouteObject[] => appRoutes(appOptions);
 
 const stays = (from: string, to: string): boolean => staysWithinLayout(routes(), from, to);
 

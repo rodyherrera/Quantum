@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { act } from 'react';
-import { invalidateCache } from 'alova';
 import { createRoot } from 'react-dom/client';
 import RegistrySection from '@/modules/registry/components/RegistrySection';
 import { resetStores } from '@/shared/tests/store-reset';
@@ -27,7 +26,6 @@ const render = async () => {
 afterEach(async () => {
     await act(async () => { root?.unmount(); });
     container?.remove();
-    await invalidateCache();
     resetStores();
 });
 

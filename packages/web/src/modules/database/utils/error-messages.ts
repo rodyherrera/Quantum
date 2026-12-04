@@ -1,8 +1,10 @@
-import type { DatabaseErrorCode } from '@quantum/contracts/modules/database/errors';
+import { copyFor } from '@pollium/readable-react/errors/copy';
+import { DatabaseErrors } from '@quantum/contracts/modules/database/errors';
 import { forbidden, notFound } from '@/shared/utils/error-messages';
 
-export const databaseErrorMessages: Partial<Record<DatabaseErrorCode, string>> = {
-    'Database::NotFound': notFound('database'),
-    'Database::Forbidden': forbidden('database'),
-    'Database::NameAlreadyTaken': 'That name is already taken in this project.'
-};
+export const databaseCopy = copyFor(DatabaseErrors, {
+    NotFound: notFound('database'),
+    Forbidden: forbidden('database'),
+    NameAlreadyTaken: 'That name is already taken in this project.',
+    ProvisionFailed: 'The database failed to provision. Try creating it again.'
+});

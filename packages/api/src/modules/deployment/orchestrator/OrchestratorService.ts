@@ -1,7 +1,7 @@
 import { In, Not, type DeepPartial } from 'typeorm';
 import Job from '../models/Job';
 import { JobStatus, JobType } from '@quantum/contracts/modules/deployment/domain';
-import { isUniqueViolation } from '@/shared/models/isUniqueViolation';
+import { isUniqueViolation } from '@pollium/readable/database/queries';
 
 export interface EnqueueInput{
     type: JobType;

@@ -1,4 +1,4 @@
-import { get } from '../../shared/routing';
+import { get } from '@pollium/readable-contracts/routing';
 import type { GithubAccount, GithubOAuthStart, GithubRepository, RepositoryDetection } from './domain';
 
 export const githubRoutes = {
@@ -6,5 +6,6 @@ export const githubRoutes = {
     oauthCallback: get<void>('/github/oauth/callback'),
     account: get<GithubAccount>('/github/account'),
     repositories: get<GithubRepository[]>('/github/repository'),
+    branches: get<string[]>('/github/repository/:owner/:repo/branches'),
     detect: get<RepositoryDetection>('/github/repository/:owner/:repo/detect')
 };

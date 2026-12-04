@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { Button } from '@heroui/react';
 import { Trash2 } from 'lucide-react';
 import typia from 'typia';
+import { useForm } from '@pollium/readable-react/forms/useForm';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
 import SettingsSection from '@/shared/components/SettingsSection';
 import SettingsRow from '@/shared/components/SettingsRow';
 import Modal from '@/shared/components/Modal';
@@ -9,16 +12,10 @@ import Form from '@/shared/components/forms/Form';
 import Field from '@/shared/components/forms/Field';
 import InlineError from '@/shared/components/InlineError';
 import DeleteConfirmDialog from '@/shared/components/DeleteConfirmDialog';
-import { useForm } from '@/shared/hooks/forms/use-form';
-import { useResource } from '@/shared/hooks/api/use-resource';
-import { registryCredentialApi } from '@/modules/registry/api/api';
 import { registryCredentialRoutes } from '@quantum/contracts/modules/registry/routes';
-import { registryErrorMessages } from '@/modules/registry/utils/error-messages';
-import { errorCopy } from '@/shared/utils/error-copy';
+import { registryCopy as copy } from '@/modules/registry/utils/error-messages';
 import type { CreateRegistryCredentialInput } from '@quantum/contracts/modules/registry/http';
 import type { RegistryCredential } from '@quantum/contracts/modules/registry/domain';
-
-const copy = errorCopy(registryErrorMessages);
 
 const INITIAL_VALUES: CreateRegistryCredentialInput = { registry: 'ghcr.io', username: '', secret: '' };
 
@@ -26,18 +23,19 @@ const complete = (values: CreateRegistryCredentialInput): boolean =>
     values.registry.trim() !== '' && values.username.trim() !== '' && values.secret !== '';
 
 interface AddRegistryDialogProps{
+    organizationId: number;
     isOpen: boolean;
     onClose: () => void;
-    onAdd: (input: CreateRegistryCredentialInput) => Promise<unknown>;
 }
 
-const AddRegistryDialog = ({ isOpen, onClose, onAdd }: AddRegistryDialogProps) => {
-    const form = useForm<CreateRegistryCredentialInput>({
+const AddRegistryDialog = ({ organizationId, isOpen, onClose }: AddRegistryDialogProps) => {
+    const create = useMutation(registryCredentialRoutes.create, { path: { orgId: organizationId } });
+    const form = useForm({
+        initial: INITIAL_VALUES,
         validate: typia.createValidate<CreateRegistryCredentialInput>(),
-        submitErrorMessages: registryErrorMessages,
-        initialValues: INITIAL_VALUES,
-        onSubmit: async (values) => {
-            await onAdd({ registry: values.registry.trim(), username: values.username.trim(), secret: values.secret });
+        copy,
+        submit: (values) => create.run({ body: { registry: values.registry.trim(), username: values.username.trim(), secret: values.secret } }),
+        onDone: () => {
             form.reset();
             onClose();
         }
@@ -77,10 +75,7 @@ interface RegistrySectionProps{
 }
 
 const RegistrySection = ({ organizationId }: RegistrySectionProps) => {
-    const credentials = useResource(registryCredentialRoutes, {
-        list: 'listByOrganization',
-        request: { path: { orgId: organizationId } }
-    });
+    const credentials = useQuery(registryCredentialRoutes.listByOrganization, { path: { orgId: organizationId } });
     const [adding, setAdding] = useState(false);
     const [removing, setRemoving] = useState<RegistryCredential | null>(null);
 
@@ -92,7 +87,7 @@ const RegistrySection = ({ organizationId }: RegistrySectionProps) => {
                 title='Container registries'
                 description='Credentials Docker uses to pull private images, one per registry. Without an entry for ghcr.io, Quantum falls back to the connected GitHub account.'
             >
-                {rows.length === 0 && !credentials.loading && (
+                {rows.length === 0 && credentials.data !== null && (
                     <p className='px-4 py-3 text-muted'>No registry credentials yet. Public images need none.</p>
                 )}
 
@@ -125,9 +120,9 @@ const RegistrySection = ({ organizationId }: RegistrySectionProps) => {
             </SettingsSection>
 
             <AddRegistryDialog
+                organizationId={organizationId}
                 isOpen={adding}
                 onClose={() => setAdding(false)}
-                onAdd={(body) => credentials.create({ path: { orgId: organizationId }, body })}
             />
 
             <DeleteConfirmDialog
@@ -137,11 +132,11 @@ const RegistrySection = ({ organizationId }: RegistrySectionProps) => {
                     ? ''
                     : `Images from ${removing.registry} will be pulled anonymously from now on. Running containers are not affected.`}
                 confirmLabel='Remove'
+                endpoint={registryCredentialRoutes.remove}
                 entityId={removing?.id ?? null}
-                remove={(id) => registryCredentialApi.remove({ path: { id } })}
-                getErrorMessage={copy}
+                invalidates={[registryCredentialRoutes.listByOrganization]}
+                copy={copy}
                 onClose={() => setRemoving(null)}
-                onRemoved={credentials.refresh}
             />
         </>
     );

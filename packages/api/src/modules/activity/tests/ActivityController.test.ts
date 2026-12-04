@@ -30,7 +30,7 @@ describe('activity', () => {
     it('rejects unauthenticated requests', async () => {
         const res = await request(ctx.app, activityRoutes.list);
 
-        expectError(res, 401, 'Authentication::Unauthorized');
+        expectError(res, 401, 'Auth::Unauthorized');
     });
 
     it('lists events scoped to the caller organization', async () => {

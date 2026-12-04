@@ -1,8 +1,8 @@
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { describe, expect, it } from 'vitest';
 import { useApp, flushEvents } from '@tests/harness';
 import { request, expectError } from '@tests/request';
 import { seed } from '@tests/Seed';
-import { eventBus } from '@/shared/events/EventBus';
 import { OrganizationRole } from '@quantum/contracts/modules/organization/domain';
 import { TemplateSource } from '@quantum/contracts/modules/template/domain';
 import { templateInstallRoutes, templateRoutes } from '@quantum/contracts/modules/template/routes';
@@ -11,13 +11,12 @@ import TemplateInstall from '../models/TemplateInstall';
 import type { TemplateSpec } from '@quantum/contracts/modules/template/domain';
 import type { CreateTemplateInput } from '@quantum/contracts/modules/template/http';
 import type { TemplateInstalledPayload } from '../contracts/domain/events';
-import type { TemplateFields } from '../contracts/domain/template';
 
 const ctx = useApp();
 
 const spec = (image: string): TemplateSpec => ({ services: { app: { image } } });
 
-const seedBuiltin = (overrides: Partial<Omit<TemplateFields, 'createdAt' | 'updatedAt'>> = {}) => Template.create({
+const seedBuiltin = (overrides: Partial<Pick<Template, 'name' | 'slug' | 'source' | 'organizationId' | 'spec' | 'description'>> = {}) => Template.create({
     name: 'Postgres',
     slug: 'postgres',
     description: null,
@@ -60,7 +59,7 @@ describe('template', () => {
     it('rejects unauthenticated requests', async () => {
         const res = await request(ctx.app, templateRoutes.list);
 
-        expectError(res, 401, 'Authentication::Unauthorized');
+        expectError(res, 401, 'Auth::Unauthorized');
     });
 
     it('lists builtin templates for everyone and custom templates only for member organizations', async () => {

@@ -1,113 +1,78 @@
 import { In } from 'typeorm';
-import { MiddlewareFn } from '@/shared/middlewares/Middleware';
-import { AuthError } from '@/modules/auth/contracts/domain/errors';
+import type { MiddlewareFn } from '@pollium/readable/http/middleware';
+import { AuthErrors } from '@quantum/contracts/modules/auth/errors';
+import { TenancyErrors } from '@quantum/contracts/modules/organization/errors';
 import { UserRole } from '@quantum/contracts/modules/user/domain';
 import { OrganizationRole } from '@quantum/contracts/modules/organization/domain';
-import User from '@/modules/user/models/User';
 import Project from '@/modules/project/models/Project';
 import Organization from '../models/Organization';
 import OrganizationMembership from '../models/OrganizationMembership';
-import { TenancyError } from '../contracts/domain/errors';
-import type { FastifyRequest } from 'fastify';
 
-interface ResolvedTenant{
-    organization: Organization | null;
-    role: OrganizationRole;
-}
-
-const parseIdParam = (raw: string | undefined): number | null => {
+const positiveId = (raw: string | undefined): number | null => {
     if(raw === undefined) return null;
     const value = Number(raw);
     return Number.isInteger(value) && value > 0 ? value : null;
 };
 
-const orgLevelMembership = (memberships: OrganizationMembership[], organizationId: number): OrganizationMembership | undefined =>
-    memberships.find((membership) => membership.organizationId === organizationId && membership.projectId === null);
+const projectIdsIn = async (organizationIds: number[]): Promise<number[]> => {
+    if(organizationIds.length === 0) return [];
+    const projects = await Project.find({ where: { organizationId: In(organizationIds) }, select: { id: true } });
+    return projects.map((project) => project.id);
+};
 
-class TenantResolver{
-    async resolve(req: FastifyRequest): Promise<void>{
-        if(!req.principal) throw AuthError.Unauthorized();
-        const user = await User.findOneBy({ id: req.principal.userId });
-        if(!user) throw AuthError.Unauthorized();
+/*
+ * Resolves the organization a request acts in: the `:orgId` param, the `x-organization-id` header, or the
+ * user's default one. The memberships, the organization and its projects are read at once.
+ */
+export const TenantRoute: MiddlewareFn = async (req) => {
+    if(!req.principal) throw AuthErrors.Unauthorized();
+    const { user } = req.principal;
+    const isPlatformAdmin = user.role === UserRole.Admin;
 
-        const isPlatformAdmin = user.role === UserRole.Admin;
-        const memberships = await OrganizationMembership.find({ where: { userId: user.id } });
-        const organizationIds = [...new Set(memberships.map((membership) => membership.organizationId))];
-        const params = req.params as Record<string, string>;
-        const paramOrgId = parseIdParam(params.orgId);
-        const projectId = parseIdParam(params.projectId);
+    const params = req.params as Record<string, string>;
+    const paramOrgId = positiveId(params.orgId);
+    const projectId = positiveId(params.projectId);
+    const header = req.headers['x-organization-id'];
+    const headerRaw = typeof header === 'string' && header !== '' ? header : undefined;
+    const headerOrgId = positiveId(headerRaw);
+    if(paramOrgId === null && headerRaw !== undefined && headerOrgId === null) throw TenancyErrors.OrganizationReconfigure();
 
-        const headerRaw = req.headers['x-organization-id'] as string | undefined;
-        const headerOrgId = headerRaw ? parseIdParam(headerRaw) : null;
-        if(paramOrgId === null && headerRaw && headerOrgId === null){
-            throw TenancyError.OrganizationReconfigure();
+    const explicitId = paramOrgId ?? headerOrgId;
+    const fromHeader = paramOrgId === null;
+    const targetId = explicitId ?? user.defaultOrganizationId;
+
+    const [memberships, found, targetProjectIds] = await Promise.all([
+        OrganizationMembership.find({ where: { userId: user.id } }),
+        targetId === null ? null : Organization.findOneBy({ id: targetId }),
+        targetId === null ? null : projectIdsIn([targetId])
+    ]);
+    const atOrgLevel = targetId === null
+        ? undefined
+        : memberships.find((membership) => membership.organizationId === targetId && membership.projectId === null);
+
+    let role: OrganizationRole;
+    if(explicitId !== null){
+        if(!atOrgLevel && !isPlatformAdmin){
+            throw fromHeader ? TenancyErrors.OrganizationReconfigure() : TenancyErrors.OrganizationForbidden();
         }
-
-        const orgId = paramOrgId ?? headerOrgId;
-        const resolved = orgId === null
-            ? await this.resolveDefaultOrg(user.defaultOrganizationId, memberships, isPlatformAdmin)
-            : await this.resolveExplicitOrg(orgId, paramOrgId === null, memberships, isPlatformAdmin, projectId);
-
-        req.tenant = {
-            organizationId: resolved.organization?.id ?? null,
-            projectId,
-            role: resolved.role,
-            organizationIds,
-            projectIds: await this.projectIdsFor(resolved.organization ? [resolved.organization.id] : organizationIds),
-            isPlatformAdmin
-        };
-    }
-
-    private async resolveExplicitOrg(
-        orgId: number,
-        fromHeader: boolean,
-        memberships: OrganizationMembership[],
-        isPlatformAdmin: boolean,
-        projectId: number | null
-    ): Promise<ResolvedTenant>{
-        const membership = orgLevelMembership(memberships, orgId);
-        if(!membership && !isPlatformAdmin){
-            throw fromHeader ? TenancyError.OrganizationReconfigure() : TenancyError.OrganizationForbidden();
-        }
-
-        const organization = await Organization.findOneBy({ id: orgId });
-        if(!organization){
-            throw fromHeader ? TenancyError.OrganizationReconfigure() : TenancyError.OrganizationNotFound();
-        }
-
-        let role = membership?.role ?? (isPlatformAdmin ? OrganizationRole.Owner : OrganizationRole.Viewer);
-        if(projectId !== null){
-            const override = memberships.find((membership) => membership.projectId === projectId);
-            if(override) role = override.role;
-        }
-        return { organization, role };
-    }
-
-    private async resolveDefaultOrg(
-        defaultOrganizationId: number | null,
-        memberships: OrganizationMembership[],
-        isPlatformAdmin: boolean
-    ): Promise<ResolvedTenant>{
-        let organization: Organization | null = null;
-        let membership: OrganizationMembership | undefined;
-
-        if(defaultOrganizationId !== null){
-            membership = orgLevelMembership(memberships, defaultOrganizationId);
-            organization = await Organization.findOneBy({ id: defaultOrganizationId });
-            if(!organization && !isPlatformAdmin) throw TenancyError.OrganizationReconfigure();
-        }
-
-        const role = membership?.role
-            ?? memberships.find((candidate) => candidate.projectId === null)?.role
+        if(!found) throw fromHeader ? TenancyErrors.OrganizationReconfigure() : TenancyErrors.OrganizationNotFound();
+        role = atOrgLevel?.role ?? (isPlatformAdmin ? OrganizationRole.Owner : OrganizationRole.Viewer);
+        const override = projectId === null ? undefined : memberships.find((membership) => membership.projectId === projectId);
+        if(override) role = override.role;
+    }else{
+        if(targetId !== null && !found && !isPlatformAdmin) throw TenancyErrors.OrganizationReconfigure();
+        role = atOrgLevel?.role
+            ?? memberships.find((membership) => membership.projectId === null)?.role
             ?? (isPlatformAdmin ? OrganizationRole.Owner : OrganizationRole.Member);
-        return { organization, role };
     }
 
-    private async projectIdsFor(organizationIds: number[]): Promise<number[]>{
-        if(organizationIds.length === 0) return [];
-        const projects = await Project.find({ where: { organizationId: In(organizationIds) }, select: { id: true } });
-        return projects.map((project) => project.id);
-    }
-}
-
-export const TenantRoute: MiddlewareFn = (req) => new TenantResolver().resolve(req);
+    const organizationIds = [...new Set(memberships.map((membership) => membership.organizationId))];
+    req.tenant = {
+        organizationId: found?.id ?? null,
+        projectId,
+        role,
+        organizationIds,
+        projectIds: found ? targetProjectIds ?? [] : await projectIdsIn(organizationIds),
+        isPlatformAdmin
+    };
+};

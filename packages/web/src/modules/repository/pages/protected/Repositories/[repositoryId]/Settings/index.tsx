@@ -3,29 +3,26 @@ import { FieldsSkeleton } from '@/shared/components/skeletons';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button } from '@heroui/react';
 import typia from 'typia';
+import { useForm } from '@pollium/readable-react/forms/useForm';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
 import ErrorState from '@/shared/components/ErrorState';
 import SettingsSection, { SettingsBlock } from '@/shared/components/SettingsSection';
 import SettingsRow from '@/shared/components/SettingsRow';
 import Segmented from '@/shared/components/layout/Segmented';
-import DeleteConfirmDialog from '@/shared/components/DeleteConfirmDialog';
+import DeleteRepositoryDialog from '@/modules/repository/components/DeleteRepositoryDialog';
 import Form from '@/shared/components/forms/Form';
 import Field from '@/shared/components/forms/Field';
 import SaveStatus from '@/shared/components/forms/SaveStatus';
 import PersistentVolumes from '@/modules/repository/components/PersistentVolumes';
 import PublishedPorts from '@/modules/repository/components/PublishedPorts';
-import { useForm } from '@/shared/hooks/forms/use-form';
 import { useSavedFlash } from '@/shared/hooks/forms/use-saved-flash';
-import { useQuery } from '@/shared/hooks/api/use-query';
-import { repositoryApi } from '@/modules/repository/api/api';
+import { repositoryRoutes } from '@quantum/contracts/modules/repository/routes';
 import { BUILD_STRATEGIES, BUILD_STRATEGY_LABELS } from '@/modules/repository/utils/build-strategy';
-import { repositoryErrorMessages } from '@/modules/repository/utils/error-messages';
-import { errorCopy } from '@/shared/utils/error-copy';
+import { repositoryCopy as copy } from '@/modules/repository/utils/error-messages';
 import { BuildStrategy } from '@quantum/contracts/modules/repository/domain';
-import type { IValidation } from 'typia';
 import type { Repository } from '@quantum/contracts/modules/repository/domain';
 import type { UpdateRepositoryInput } from '@quantum/contracts/modules/repository/http';
-
-const copy = errorCopy(repositoryErrorMessages);
 
 const BUILD_STRATEGY_OPTIONS = BUILD_STRATEGIES.map((strategy) => ({ value: strategy, label: BUILD_STRATEGY_LABELS[strategy] }));
 
@@ -107,29 +104,22 @@ const toUpdateRepositoryInput = (values: RepositorySettingsFormValues): UpdateRe
 
 const validateInput = typia.createValidate<UpdateRepositoryInput>();
 
-const validateRepositorySettingsForm = (input: unknown): IValidation<RepositorySettingsFormValues> => {
-    const values = input as RepositorySettingsFormValues;
-    const result = validateInput(toUpdateRepositoryInput(values));
-    if(!result.success) return result;
-    return { success: true, data: values };
-};
+/* The form holds text for every field; what the api is sent, and so what is checked, is the input it makes. */
+const validateRepositorySettingsForm = (values: RepositorySettingsFormValues) => validateInput(toUpdateRepositoryInput(values));
 
 interface RepositorySettingsFormProps{
     repository: Repository;
-    onSaved: () => void;
 }
 
-const RepositorySettingsForm = ({ repository, onSaved }: RepositorySettingsFormProps) => {
+const RepositorySettingsForm = ({ repository }: RepositorySettingsFormProps) => {
     const [saved, flashSaved] = useSavedFlash();
-    const form = useForm<RepositorySettingsFormValues>({
+    const update = useMutation(repositoryRoutes.update, { path: { id: repository.id }, invalidates: [repositoryRoutes.mine] });
+    const form = useForm({
+        initial: toRepositorySettingsFormValues(repository),
         validate: validateRepositorySettingsForm,
-        submitErrorMessages: repositoryErrorMessages,
-        initialValues: toRepositorySettingsFormValues(repository),
-        onSubmit: async (values) => {
-            await repositoryApi.update({ path: { id: repository.id }, body: toUpdateRepositoryInput(values) });
-            flashSaved();
-            onSaved();
-        }
+        copy,
+        submit: (values) => update.run({ body: toUpdateRepositoryInput(values) }),
+        onDone: flashSaved
     });
 
     return (
@@ -206,26 +196,6 @@ const RepositorySettingsForm = ({ repository, onSaved }: RepositorySettingsFormP
     );
 };
 
-interface DeleteRepositoryDialogProps{
-    repository: Repository;
-    isOpen: boolean;
-    onClose: (isOpen: boolean) => void;
-    onRemoved: () => void;
-}
-
-const DeleteRepositoryDialog = ({ repository, isOpen, onClose, onRemoved }: DeleteRepositoryDialogProps) => (
-    <DeleteConfirmDialog
-        isOpen={isOpen}
-        title='Delete repository'
-        description={`This permanently removes ${repository.alias} and its deployments. This action cannot be undone.`}
-        entityId={repository.id}
-        remove={(repositoryId) => repositoryApi.remove({ path: { id: repositoryId } })}
-        getErrorMessage={copy}
-        onClose={() => onClose(false)}
-        onRemoved={onRemoved}
-    />
-);
-
 const DangerZone = ({ repository }: { repository: Repository }) => {
     const navigate = useNavigate();
     const [deleteOpen, setDeleteOpen] = useState(false);
@@ -243,9 +213,8 @@ const DangerZone = ({ repository }: { repository: Repository }) => {
             />
 
             <DeleteRepositoryDialog
-                repository={repository}
-                isOpen={deleteOpen}
-                onClose={setDeleteOpen}
+                repository={deleteOpen ? repository : null}
+                onClose={() => setDeleteOpen(false)}
                 onRemoved={() => navigate('/applications')}
             />
         </SettingsSection>
@@ -254,30 +223,23 @@ const DangerZone = ({ repository }: { repository: Repository }) => {
 
 const RepositorySettings = () => {
     const { repositoryId } = useParams<{ repositoryId: string }>();
-    const id = repositoryId !== undefined ? Number(repositoryId) : undefined;
+    const repository = useQuery(repositoryRoutes.get, { path: { id: Number(repositoryId) } });
 
-    const repository = useQuery((repositoryId: number) => repositoryApi.get({ path: { id: repositoryId } }), [id]);
-
-    if(repository.loading) return <FieldsSkeleton rows={5} />;
-    if(repository.error !== undefined){
+    if(repository.data === null){
+        if(repository.error === undefined) return <FieldsSkeleton rows={5} />;
         return (
             <ErrorState
                 title='Could not load repository'
-                description={copy(repository.error)}
+                description={copy(repository.error) ?? ''}
                 onRetry={repository.reload}
             />
         );
     }
-    if(repository.data === null) return null;
 
     return (
         <div className='flex w-full max-w-[46rem] flex-col gap-7'>
-            <RepositorySettingsForm
-                key={repository.data.id}
-                repository={repository.data}
-                onSaved={repository.reload}
-            />
-            <PersistentVolumes key={`volumes-${repository.data.id}`} repository={repository.data} onSaved={repository.reload} />
+            <RepositorySettingsForm key={repository.data.id} repository={repository.data} />
+            <PersistentVolumes key={`volumes-${repository.data.id}`} repository={repository.data} />
             <PublishedPorts ports={repository.data.ports} />
             <DangerZone repository={repository.data} />
         </div>

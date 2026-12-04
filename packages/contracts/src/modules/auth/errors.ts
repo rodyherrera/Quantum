@@ -1,7 +1,7 @@
-import type { ErrorCode, ErrorTable } from '../../shared/errors';
+import { defineErrors, type ErrorCode } from '@pollium/readable-contracts/errors';
 
-export const AuthErrors = {
-    domain: 'Authentication',
+export const AuthErrors = defineErrors({
+    domain: 'Auth',
     causes: {
         EmailOrPasswordIncorrect: 401,
         Disabled: 403,
@@ -13,6 +13,6 @@ export const AuthErrors = {
         PasswordConfirmMismatch: 400,
         UserNotFound: 404
     }
-} as const satisfies ErrorTable;
+});
 
 export type AuthErrorCode = ErrorCode<typeof AuthErrors>;

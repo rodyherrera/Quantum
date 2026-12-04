@@ -1,10 +1,9 @@
+import { Hidden } from '@pollium/readable/database/models';
 import { Column, Entity } from 'typeorm';
 import BaseModel from '@/shared/models/BaseModel';
-import { Hidden } from '@/shared/models/Hidden';
-import type { GithubAccountFields } from '../contracts/domain/github';
 
 @Entity()
-export default class GithubAccount extends BaseModel implements GithubAccountFields{
+export default class GithubAccount extends BaseModel{
     @Column({ type: 'int', unique: true })
     userId!: number;
 

@@ -1,3 +1,5 @@
+import { logger } from '@pollium/readable/app/logger';
+import { mapLimit } from '@/shared/concurrency';
 import { In } from 'typeorm';
 import Repository from '@/modules/repository/models/Repository';
 import Deployment from '../models/Deployment';
@@ -12,7 +14,8 @@ import Metric from '@/modules/metric/models/Metric';
 import PortBinding from '@/modules/docker/models/PortBinding';
 import ContainerOps from './ContainerOps';
 import { teardownNetwork } from './NetworkOps';
-import { logger } from '@/shared/utils/Logger';
+
+const REMOVALS_IN_FLIGHT = 4;
 
 type DeleteFn = () => Promise<{ affected?: number | null }>;
 
@@ -57,13 +60,9 @@ export default class CascadeService{
 
     async #teardownContainers(scope: { organizationId: number } | { projectId: number }): Promise<void>{
         const containers = await this.#containersFor(scope);
-        for(const container of containers){
-            try{
-                await new ContainerOps(container).removeContainer();
-            }catch{
-                logger.warn(`cascade: could not remove container ${container.dockerContainerName}`, { scope: 'orchestrator.cascade' });
-            }
-        }
+        await mapLimit(containers, REMOVALS_IN_FLIGHT, (container) => new ContainerOps(container).removeContainer().catch(() => {
+            logger.warn(`cascade: could not remove container ${container.dockerContainerName}`, { scope: 'orchestrator.cascade' });
+        }));
         if('organizationId' in scope){
             await this.#safe(() => DockerContainer.delete({ organizationId: scope.organizationId }));
             return;
@@ -83,9 +82,7 @@ export default class CascadeService{
 
     async #teardownNetworks(organizationId: number): Promise<number>{
         const networks = await DockerNetwork.find({ where: { organizationId } });
-        for(const network of networks){
-            await teardownNetwork(network).catch(() => undefined);
-        }
+        await Promise.all(networks.map((network) => teardownNetwork(network).catch(() => undefined)));
         await this.#safe(() => DockerNetwork.delete({ organizationId }));
         return networks.length;
     }

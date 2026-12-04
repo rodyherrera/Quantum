@@ -1,6 +1,6 @@
+import { logger } from '@pollium/readable/app/logger';
 import { getDockerHost } from './DockerHost';
 import PortBinding from '@/modules/docker/models/PortBinding';
-import { logger } from '@/shared/utils/Logger';
 
 const RANGE_START = 20_000;
 const RANGE_END = 45_000;

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { useSession } from '@/modules/auth/hooks/use-session';
+import { useCurrentUser } from '@/modules/auth/hooks/use-current-user';
 import { useSidebarStore } from '@/shared/store/sidebar';
 import type { User } from '@quantum/contracts/modules/user/domain';
 
@@ -18,7 +18,7 @@ export const AccountLink = ({ user }: AccountLinkProps) => (
 );
 
 const SessionAccount = () => {
-    const { user } = useSession();
+    const user = useCurrentUser();
     const collapsed = useSidebarStore((state) => state.collapsed);
 
     if(collapsed) return null;

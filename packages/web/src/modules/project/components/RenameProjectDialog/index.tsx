@@ -1,28 +1,27 @@
 import typia from 'typia';
+import { useForm } from '@pollium/readable-react/forms/useForm';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
 import SingleFieldDialog from '@/shared/components/SingleFieldDialog';
-import { useForm } from '@/shared/hooks/forms/use-form';
-import { projectApi } from '@/modules/project/api/api';
-import { projectErrorMessages } from '@/modules/project/utils/error-messages';
+import { projectRoutes } from '@quantum/contracts/modules/project/routes';
+import { projectCopy } from '@/modules/project/utils/error-messages';
 import type { Project } from '@quantum/contracts/modules/project/domain';
 import type { UpdateProjectInput } from '@quantum/contracts/modules/project/http';
 
 interface RenameProjectDialogProps{
     project: Project | null;
     onClose: () => void;
-    onRenamed: () => void;
 }
 
-const RenameProjectDialog = ({ project, onClose, onRenamed }: RenameProjectDialogProps) => {
-    const form = useForm<UpdateProjectInput>({
+const RenameProjectDialog = ({ project, onClose }: RenameProjectDialogProps) => {
+    const rename = useMutation(projectRoutes.update, { invalidates: [projectRoutes.listByOrganization] });
+    const form = useForm({
+        initial: { name: project?.name ?? '' } as UpdateProjectInput,
         validate: typia.createValidate<UpdateProjectInput>(),
-        submitErrorMessages: projectErrorMessages,
-        initialValues: { name: project?.name ?? '' },
-        onSubmit: async (values) => {
-            if(project === null) return;
-            await projectApi.update({ path: { id: project.id }, body: { name: values.name?.trim() } });
-            onRenamed();
-            onClose();
-        }
+        copy: projectCopy,
+        submit: async ({ name }) => {
+            if(project !== null) await rename.run({ path: { id: project.id }, body: { name: name?.trim() } });
+        },
+        onDone: onClose
     });
 
     const name = form.values.name ?? '';

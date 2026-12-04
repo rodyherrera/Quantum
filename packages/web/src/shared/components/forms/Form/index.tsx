@@ -1,15 +1,15 @@
 import InlineError from '@/shared/components/InlineError';
 import type { ReactNode } from 'react';
-import type { FormApi } from '@/shared/contracts/form';
+import type { Form as FormState } from '@pollium/readable-react/forms/useForm';
 
-interface FormProps<T extends object>{
-    form: FormApi<T>;
+interface FormProps<T extends object, O>{
+    form: FormState<T, O>;
     children: ReactNode;
     className?: string;
 }
 
-const Form = <T extends object>({ form, children, className }: FormProps<T>) => (
-    <form noValidate className={className} onSubmit={form.handleSubmit}>
+const Form = <T extends object, O>({ form, children, className }: FormProps<T, O>) => (
+    <form noValidate className={className} onSubmit={(event) => form.handleSubmit(event)}>
         <fieldset disabled={form.submitting} className='contents'>
             {children}
         </fieldset>

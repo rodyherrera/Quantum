@@ -1,9 +1,9 @@
+import { logger } from '@pollium/readable/app/logger';
 import JobRunner from './JobRunner';
 import { buildHandlerMap } from './HandlerRegistry';
 import OrchestratorService from './OrchestratorService';
 import { backfillContainerProjects } from './containerProjects';
 import { config } from '@/shared/config';
-import { logger } from '@/shared/utils/Logger';
 
 let runner: JobRunner | null = null;
 const timers: NodeJS.Timeout[] = [];

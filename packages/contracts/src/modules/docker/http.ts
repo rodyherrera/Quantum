@@ -1,3 +1,3 @@
 export interface MinutesQuery{
-    minutes?: string | number;
+    minutes?: number;
 }

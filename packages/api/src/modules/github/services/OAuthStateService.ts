@@ -1,7 +1,7 @@
+import { GithubErrors } from '@quantum/contracts/modules/github/errors';
 import jwt from 'jsonwebtoken';
 import { randomBytes } from 'node:crypto';
 import { config } from '@/shared/config';
-import { GithubError } from '../contracts/domain/errors';
 
 const STATE_TTL_SECONDS = 600;
 
@@ -14,18 +14,18 @@ export default class OAuthStateService{
 
     consume(state: string): number{
         const payload = this.#decode(state);
-        if(typeof payload.sub !== 'string') throw GithubError.StateMismatch();
+        if(typeof payload.sub !== 'string') throw GithubErrors.StateMismatch();
         return Number(payload.sub);
     }
 
     #decode(state: string): jwt.JwtPayload{
-        if(!state) throw GithubError.StateMismatch();
+        if(!state) throw GithubErrors.StateMismatch();
         try{
             const verified = jwt.verify(state, config.jwtSecret);
-            if(typeof verified === 'string') throw GithubError.StateMismatch();
+            if(typeof verified === 'string') throw GithubErrors.StateMismatch();
             return verified;
         }catch{
-            throw GithubError.StateMismatch();
+            throw GithubErrors.StateMismatch();
         }
     }
 }

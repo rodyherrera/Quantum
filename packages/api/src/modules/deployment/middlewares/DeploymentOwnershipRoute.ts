@@ -1,7 +1,7 @@
+import { createParamDecorator } from '@pollium/readable/http/params';
+import { DeploymentErrors } from '@quantum/contracts/modules/deployment/errors';
 import { ownedEntity } from '@/shared/middlewares/ownedEntity';
-import { createParamDecorator } from '@/shared/controllers/params';
 import DeploymentService from '../services/DeploymentService';
-import { DeploymentError } from '../contracts/domain/errors';
 import type Deployment from '../models/Deployment';
 
 export const DeploymentOwnershipRoute = ownedEntity<Deployment>({
@@ -9,10 +9,10 @@ export const DeploymentOwnershipRoute = ownedEntity<Deployment>({
     assign: (req, deployment) => {
         req.deployment = deployment;
     },
-    missing: DeploymentError.NotFound
+    missing: DeploymentErrors.NotFound
 });
 
 export const OwnedDeployment = (): ParameterDecorator => createParamDecorator((req) => {
-    if(!req.deployment) throw DeploymentError.NotFound();
+    if(!req.deployment) throw DeploymentErrors.NotFound();
     return req.deployment;
 });

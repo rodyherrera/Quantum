@@ -1,5 +1,5 @@
-import { MiddlewareFn } from '@/shared/middlewares/Middleware';
-import { AuthenticatedRoute } from '@/modules/auth/middlewares/AuthenticatedRoute';
+import { MiddlewareFn } from '@pollium/readable/http/middleware';
+import { AuthenticatedRoute } from '@pollium/readable/auth/guards';
 import { RequirePermission } from './RequirePermission';
 import { TenantRoute } from './TenantRoute';
 import type { TenantAction } from './RequirePermission';

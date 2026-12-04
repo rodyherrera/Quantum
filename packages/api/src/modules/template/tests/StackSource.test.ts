@@ -1,10 +1,10 @@
+import { eventBus } from '@pollium/readable/events/EventBus';
 import { createHmac } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useApp, flushEvents } from '@tests/harness';
 import { request, expectError } from '@tests/request';
 import { seed } from '@tests/Seed';
-import { eventBus } from '@/shared/events/EventBus';
-import SecretCipher from '@/shared/services/SecretCipher';
+import { secretCipher } from '@/shared/services/SecretCipher';
 import { OrganizationRole } from '@quantum/contracts/modules/organization/domain';
 import { TemplateInstallStatus } from '@quantum/contracts/modules/template/domain';
 import { templateInstallRoutes } from '@quantum/contracts/modules/template/routes';
@@ -39,7 +39,7 @@ const fakeOctokit = {
 
 const connectGithub = async (userId: number) => {
     await GithubAccount.create({
-        userId, githubId: String(userId), username: 'octocat', accessToken: new SecretCipher().encrypt('gh-token')
+        userId, githubId: String(userId), username: 'octocat', accessToken: secretCipher.encrypt('gh-token')
     }).save();
     vi.spyOn(GithubAccountService.prototype, 'createClient').mockReturnValue(fakeOctokit as never);
 };
@@ -62,7 +62,7 @@ const hook = async (id: number, event: string, raw: string, signature?: string) 
     payload: raw
 });
 
-const secretOf = async (id: number): Promise<string> => new SecretCipher().decrypt((await TemplateInstall.findOneByOrFail({ id })).webhookSecretEnc ?? '');
+const secretOf = async (id: number): Promise<string> => secretCipher.decrypt((await TemplateInstall.findOneByOrFail({ id })).webhookSecretEnc ?? '');
 
 afterEach(() => {
     vi.restoreAllMocks();

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import { Button, Input, TextField } from '@heroui/react';
 import PageBar from '@/shared/components/layout/PageBar';
@@ -9,19 +9,17 @@ import SettingsSection, { SettingsBlock } from '@/shared/components/SettingsSect
 import SettingsRow from '@/shared/components/SettingsRow';
 import EntitySelect from '@/shared/components/EntitySelect';
 import InlineError from '@/shared/components/InlineError';
-import EmptyState from '@/shared/components/EmptyState';
 import MonacoEditor from '@/shared/components/MonacoEditor';
 import { FieldsSkeleton } from '@/shared/components/skeletons';
-import ConnectGithubButton from '@/modules/github/components/ConnectGithubButton';
+import ConnectGithubPrompt from '@/modules/github/components/ConnectGithubPrompt';
 import GenerateSecretButton from '@/shared/components/forms/GenerateSecretButton';
 import RepositoryPicker from '@/modules/github/components/RepositoryPicker';
-import { useResource } from '@/shared/hooks/api/use-resource';
-import { useQuery } from '@/shared/hooks/api/use-query';
-import { useMutation } from '@/shared/hooks/api/use-mutation';
-import { templateInstallApi } from '@/modules/template/api/api';
-import { githubApi } from '@/modules/github/api/api';
-import { projectRoutes } from '@quantum/contracts/modules/project/routes';
-import { useCurrentOrganizationId } from '@/modules/organization/hooks/use-current-organization-id';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { templateInstallRoutes } from '@quantum/contracts/modules/template/routes';
+import { githubRoutes } from '@quantum/contracts/modules/github/routes';
+import { pickProject, useProjects } from '@/modules/project/hooks/use-projects';
+import { useGithubRepositories } from '@/modules/github/hooks/use-github-repositories';
 import { composeErrorMessage } from '@/modules/template/utils/compose-error';
 import { COMPOSE_STARTER } from '@/modules/template/utils/compose-starter';
 import { DEPLOY_TRIGGERS, deployTriggerLabel } from '@/modules/template/utils/deploy-trigger';
@@ -31,7 +29,6 @@ import type { SegmentedOption } from '@/shared/components/layout/Segmented';
 import type { GithubRepository } from '@quantum/contracts/modules/github/domain';
 import type { Project } from '@quantum/contracts/modules/project/domain';
 import type { ComposeVariable, StackDeployTrigger } from '@quantum/contracts/modules/template/domain';
-import type { CreateComposeInstallInput, CreateSourceInstallInput } from '@quantum/contracts/modules/template/http';
 
 type Mode = 'repository' | 'paste';
 
@@ -165,13 +162,12 @@ const SourceForm = ({ repository, onBack, projects, projectsLoading, projectId, 
     const [deployOn, setDeployOn] = useState<StackDeployTrigger>('push');
     const [values, setValues] = useState<Record<string, string>>({});
 
-    const inspection = useQuery(
-        (owner: string, repo: string, ref: string, file: string) =>
-            templateInstallApi.inspectSource({ body: { owner, repo, branch: ref, ...(file === '' ? {} : { composePath: file }) } }),
-        [repository.owner, repository.name, branch, composePath]
-    );
-    const deploy = useMutation((targetProjectId: number, body: CreateSourceInstallInput) =>
-        templateInstallApi.createFromSource({ path: { projectId: targetProjectId }, body }));
+    // A read the api takes as a POST: its answer is remembered per body, so going back to a branch is instant.
+    const inspection = useQuery(templateInstallRoutes.inspectSource, {
+        body: { owner: repository.owner, repo: repository.name, branch, ...(composePath === '' ? {} : { composePath }) }
+    });
+    const deploy = useMutation(templateInstallRoutes.createFromSource, { invalidates: [templateInstallRoutes.listByProject] });
+    const branches = useQuery(githubRoutes.branches, { path: { owner: repository.owner, repo: repository.name } });
 
     const found = inspection.data;
     const chosen = found?.composePath ?? null;
@@ -182,9 +178,8 @@ const SourceForm = ({ repository, onBack, projects, projectsLoading, projectId, 
     const handleDeploy = async () => {
         if(projectId === null || chosen === null || !ready) return;
         const variables = Object.fromEntries(Object.entries(values).filter(([, value]) => value.trim() !== ''));
-        const created = await deploy
-            .run(projectId, { name: name.trim(), owner: repository.owner, repo: repository.name, branch, composePath: chosen, deployOn, variables })
-            .then((install) => install ?? null, () => null);
+        const body = { name: name.trim(), owner: repository.owner, repo: repository.name, branch, composePath: chosen, deployOn, variables };
+        const created = await deploy.run({ path: { projectId }, body }).then((install) => install, () => null);
         if(created !== null) navigate(`/installs/${created.id}/services`);
     };
 
@@ -211,7 +206,7 @@ const SourceForm = ({ repository, onBack, projects, projectsLoading, projectId, 
                         action={(
                             <div className={CONTROL}>
                                 <EntitySelect
-                                    items={repository.branches}
+                                    items={branches.data ?? [repository.defaultBranch]}
                                     getKey={(entry) => entry}
                                     getLabel={(entry) => entry}
                                     value={branch}
@@ -225,7 +220,7 @@ const SourceForm = ({ repository, onBack, projects, projectsLoading, projectId, 
                 </SettingsSection>
 
                 <SettingsSection title='Compose file' description='Services with build: are built from the repository on the server; the rest pull their image.'>
-                    {inspection.loading && <SettingsBlock><FieldsSkeleton rows={1} /></SettingsBlock>}
+                    {inspection.loading && inspection.data === null && <SettingsBlock><FieldsSkeleton rows={1} /></SettingsBlock>}
 
                     {inspection.error !== undefined && <SettingsBlock><InlineError>{composeErrorMessage(inspection.error)}</InlineError></SettingsBlock>}
 
@@ -310,21 +305,18 @@ const SourceForm = ({ repository, onBack, projects, projectsLoading, projectId, 
 };
 
 const FromRepository = (props: StackFormProps) => {
-    const account = useQuery(githubApi.account);
-    const repositories = useQuery(githubApi.repositories, [], { enabled: account.error === undefined && !account.loading });
+    const { account, repositories, loading, connected } = useGithubRepositories();
     const [selected, setSelected] = useState<GithubRepository | null>(null);
 
-    if(account.loading || (account.error === undefined && repositories.loading)){
+    if(loading){
         return <StackBody><FieldsSkeleton rows={2} /></StackBody>;
     }
 
-    if(account.error !== undefined){
+    if(!connected){
         return (
             <StackBody>
                 <div className='rounded-lg border border-separator bg-surface'>
-                    <EmptyState title='Connect GitHub' description='Connect your GitHub account to deploy a stack from one of its repositories.' compact>
-                        <ConnectGithubButton />
-                    </EmptyState>
+                    <ConnectGithubPrompt compact description='Connect your GitHub account to deploy a stack from one of its repositories.' />
                 </div>
             </StackBody>
         );
@@ -347,15 +339,14 @@ const FromCompose = ({ projects, projectsLoading, projectId, onProjectChange }: 
     const navigate = useNavigate();
     const [name, setName] = useState('');
     const [compose, setCompose] = useState(COMPOSE_STARTER);
-    const deploy = useMutation((targetProjectId: number, body: CreateComposeInstallInput) =>
-        templateInstallApi.createCompose({ path: { projectId: targetProjectId }, body }));
+    const deploy = useMutation(templateInstallRoutes.createCompose, { invalidates: [templateInstallRoutes.listByProject] });
 
     const ready = projectId !== null && name.trim() !== '' && compose.trim() !== '';
     const project = projects.find((entry) => entry.id === projectId);
 
     const handleDeploy = async () => {
         if(projectId === null || !ready) return;
-        const created = await deploy.run(projectId, { name: name.trim(), compose }).then(() => true, () => false);
+        const created = await deploy.run({ path: { projectId }, body: { name: name.trim(), compose } }).then(() => true, () => false);
         if(created) navigate(`/applications?project=${projectId}`);
     };
 
@@ -403,22 +394,12 @@ const FromCompose = ({ projects, projectsLoading, projectId, onProjectChange }: 
 };
 
 const CreateStack = () => {
-    const organizationId = useCurrentOrganizationId();
-    const projects = useResource(projectRoutes, {
-        list: 'listByOrganization',
-        request: organizationId === null ? null : { path: { orgId: organizationId } }
-    });
-    const [projectId, setProjectId] = useState<number | null>(null);
+    const projects = useProjects();
+    const [chosenProjectId, setProjectId] = useState<number | null>(null);
+    const projectId = chosenProjectId ?? pickProject(projects.data ?? [])?.id ?? null;
     const [mode, setMode] = useState<Mode>('repository');
 
-    useEffect(() => {
-        if(projectId !== null) return;
-        const list = projects.data ?? [];
-        const pick = list.find((project) => project.isDefault) ?? list[0];
-        if(pick !== undefined) setProjectId(pick.id);
-    }, [projectId, projects.data]);
-
-    const form = { projects: projects.data ?? [], projectsLoading: projects.loading, projectId, onProjectChange: setProjectId };
+    const form = { projects: projects.data ?? [], projectsLoading: projects.data === null, projectId, onProjectChange: setProjectId };
 
     return (
         <>

@@ -1,19 +1,16 @@
 import { Button } from '@heroui/react';
 import InlineError from '@/shared/components/InlineError';
 import GithubIcon from '@/shared/components/icons/GithubIcon';
-import { useMutation } from '@/shared/hooks/api/use-mutation';
-import { githubApi } from '@/modules/github/api/api';
-import { githubErrorMessages } from '@/modules/github/utils/error-messages';
-import { errorCopy } from '@/shared/utils/error-copy';
-
-const copy = errorCopy(githubErrorMessages);
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { githubRoutes } from '@quantum/contracts/modules/github/routes';
+import { githubCopy as copy } from '@/modules/github/utils/error-messages';
 
 interface ConnectGithubButtonProps{
     label?: string;
 }
 
 const ConnectGithubButton = ({ label = 'Connect GitHub' }: ConnectGithubButtonProps) => {
-    const start = useMutation(githubApi.oauthStart, {
+    const start = useMutation(githubRoutes.oauthStart, {
         onSuccess: ({ url }) => { window.location.href = url; }
     });
 

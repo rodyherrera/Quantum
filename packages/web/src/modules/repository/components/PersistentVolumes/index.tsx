@@ -3,13 +3,10 @@ import { Button, Input, TextField } from '@heroui/react';
 import { Trash2 } from 'lucide-react';
 import SettingsSection, { SettingsBlock } from '@/shared/components/SettingsSection';
 import InlineError from '@/shared/components/InlineError';
-import { useMutation } from '@/shared/hooks/api/use-mutation';
-import { repositoryApi } from '@/modules/repository/api/api';
-import { repositoryErrorMessages } from '@/modules/repository/utils/error-messages';
-import { errorCopy } from '@/shared/utils/error-copy';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { repositoryRoutes } from '@quantum/contracts/modules/repository/routes';
+import { repositoryCopy as copy } from '@/modules/repository/utils/error-messages';
 import type { Repository } from '@quantum/contracts/modules/repository/domain';
-
-const copy = errorCopy(repositoryErrorMessages);
 
 const cleaned = (paths: string[]): string[] => paths.map((path) => path.trim()).filter((path) => path !== '');
 
@@ -17,18 +14,16 @@ const sameList = (a: string[], b: string[]): boolean => a.length === b.length &&
 
 interface PersistentVolumesProps{
     repository: Repository;
-    onSaved: () => void;
 }
 
-const PersistentVolumes = ({ repository, onSaved }: PersistentVolumesProps) => {
+const PersistentVolumes = ({ repository }: PersistentVolumesProps) => {
     const [paths, setPaths] = useState<string[]>(repository.volumes);
-    const update = useMutation((volumes: string[]) => repositoryApi.update({ path: { id: repository.id }, body: { volumes } }));
+    const update = useMutation(repositoryRoutes.update, { path: { id: repository.id }, invalidates: [repositoryRoutes.mine] });
 
     const dirty = !sameList(cleaned(paths), repository.volumes);
 
-    const save = async () => {
-        const saved = await update.run(cleaned(paths)).then(() => true, () => false);
-        if(saved) onSaved();
+    const save = () => {
+        void update.run({ body: { volumes: cleaned(paths) } }).catch(() => undefined);
     };
 
     return (
@@ -78,7 +73,7 @@ const PersistentVolumes = ({ repository, onSaved }: PersistentVolumesProps) => {
                 <Button size='sm' variant='ghost' onPress={() => setPaths((current) => (current.includes('') ? current : [...current, '']))}>
                     Add path
                 </Button>
-                <Button size='sm' isPending={update.loading} isDisabled={!dirty} onPress={() => { void save(); }}>
+                <Button size='sm' isPending={update.loading} isDisabled={!dirty} onPress={save}>
                     Save and redeploy
                 </Button>
             </div>

@@ -4,13 +4,11 @@ import ErrorState from '@/shared/components/ErrorState';
 import EmptyState from '@/shared/components/EmptyState';
 import CenterState from '@/shared/components/CenterState';
 import EnvironmentVariablesEditor from '@/shared/components/EnvironmentVariablesEditor';
-import { useQuery } from '@/shared/hooks/api/use-query';
-import { deploymentApi } from '@/modules/repository/api/deployment-api';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { deploymentRoutes } from '@quantum/contracts/modules/deployment/routes';
 import { isNotFound } from '@/shared/utils/errors';
-import { deploymentErrorMessages } from '@/modules/repository/utils/error-messages';
-import { errorCopy } from '@/shared/utils/error-copy';
-
-const copy = errorCopy(deploymentErrorMessages);
+import { deploymentCopy as copy } from '@/modules/repository/utils/error-messages';
 
 const NoDeploymentYet = () => (
     <CenterState>
@@ -23,21 +21,21 @@ const NoDeploymentYet = () => (
 
 const EnvironmentVariables = () => {
     const { repositoryId } = useParams<{ repositoryId: string }>();
-    const id = repositoryId !== undefined ? Number(repositoryId) : undefined;
-    const environment = useQuery((repositoryId: number) => deploymentApi.environment({ path: { repositoryId } }), [id]);
+    const environment = useQuery(deploymentRoutes.environment, { path: { repositoryId: Number(repositoryId) } });
+    const update = useMutation(deploymentRoutes.update, { invalidates: [deploymentRoutes.environment] });
 
-    if(id === undefined || environment.loading){
+    if(environment.loading && environment.data === null){
         return <FieldsSkeleton rows={4} />;
     }
 
-    if(environment.error !== undefined){
+    if(environment.error !== undefined && environment.data === null){
         if(isNotFound(environment.error)) return <NoDeploymentYet />;
 
         return (
             <CenterState>
                 <ErrorState
                     title='Could not load environment variables'
-                    description={copy(environment.error)}
+                    description={copy(environment.error) ?? ''}
                     onRetry={environment.reload}
                 />
             </CenterState>
@@ -51,7 +49,7 @@ const EnvironmentVariables = () => {
         <EnvironmentVariablesEditor
             key={data.deploymentId}
             variables={data.environmentVariables}
-            save={(environmentVariables) => deploymentApi.update({ path: { id: data.deploymentId }, body: { environmentVariables } })}
+            save={(environmentVariables) => update.run({ path: { id: data.deploymentId }, body: { environmentVariables } })}
             getErrorMessage={copy}
             description='Available to your app at build and run time, and carried over to every new deployment. A .env at the repository root fills in any variable not set here. Saved automatically; redeploy to apply.'
             emptyDescription='Add a variable to make it available to your app at build and run time.'

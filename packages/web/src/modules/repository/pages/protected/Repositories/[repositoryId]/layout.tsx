@@ -1,5 +1,5 @@
 import { Outlet, useParams } from 'react-router-dom';
-import { DetailSkeleton } from '@/shared/components/skeletons';
+import { DetailHeaderSkeleton, DetailRailSkeleton } from '@/shared/components/skeletons';
 import PageBar from '@/shared/components/layout/PageBar';
 import PageBody from '@/shared/components/layout/PageBody';
 import DetailView from '@/shared/components/detail/DetailView';
@@ -13,21 +13,18 @@ import InlineError from '@/shared/components/InlineError';
 import WorkspaceButton from '@/modules/codespace/components/WorkspaceButton';
 import PortLinks from '@/modules/repository/components/PortLinks';
 import RepositoryProperties from '@/modules/repository/components/RepositoryProperties';
-import { useMutation } from '@/shared/hooks/api/use-mutation';
-import { useQuery } from '@/shared/hooks/api/use-query';
-import { repositoryApi } from '@/modules/repository/api/api';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { repositoryRoutes } from '@quantum/contracts/modules/repository/routes';
 import {
     containerStatusColor,
     containerStatusLabel
 } from '@/modules/application/utils/container-status';
 import { displayName, sourcePath } from '@/modules/repository/utils/repository-display';
-import { repositoryDetailErrorMessages } from '@/modules/repository/utils/error-messages';
-import { errorCopy } from '@/shared/utils/error-copy';
+import { repositoryDetailCopy as copy } from '@/modules/repository/utils/error-messages';
 import type { Crumb } from '@/shared/components/layout/PageBar';
 import type { TabNavItem } from '@/shared/components/detail/TabNav';
 import type { Repository } from '@quantum/contracts/modules/repository/domain';
-
-const copy = errorCopy(repositoryDetailErrorMessages);
 
 const TRAIL: Crumb[] = [{ label: 'Applications', to: '/applications' }];
 
@@ -83,30 +80,20 @@ const RepositoryHeader = ({ repository, renameError, onRename }: RepositoryHeade
 
 const RepositoryLayout = () => {
     const { repositoryId } = useParams<{ repositoryId: string }>();
-    const id = repositoryId !== undefined ? Number(repositoryId) : undefined;
+    const id = Number(repositoryId);
 
-    const repository = useQuery((repositoryId: number) => repositoryApi.get({ path: { id: repositoryId } }), [id]);
-    const rename = useMutation((targetId: number, name: string) => repositoryApi.update({ path: { id: targetId }, body: { name } }), {
-        onSuccess: () => repository.reload()
-    });
+    // Every tab reads this same repository, so the tab below loads beside it instead of after it.
+    const repository = useQuery(repositoryRoutes.get, { path: { id } });
+    const rename = useMutation(repositoryRoutes.update, { path: { id }, invalidates: [repositoryRoutes.mine] });
 
-    if(repository.loading && repository.data === null){
-        return (
-            <>
-                <PageBar title='Repository' trail={TRAIL} />
-                <DetailSkeleton actions={1} tabs={TABS.length} />
-            </>
-        );
-    }
-
-    if(repository.error !== undefined){
+    if(repository.error !== undefined && repository.data === null){
         return (
             <>
                 <PageBar title='Repository' trail={TRAIL} />
                 <CenterState>
                     <ErrorState
                         title='Could not load repository'
-                        description={copy(repository.error)}
+                        description={copy(repository.error) ?? ''}
                         onRetry={repository.reload}
                     />
                 </CenterState>
@@ -114,16 +101,18 @@ const RepositoryLayout = () => {
         );
     }
 
-    if(repository.data === null || id === undefined) return null;
+    const loaded = repository.data;
 
     return (
         <>
-            <PageBar title={displayName(repository.data)} trail={TRAIL} />
+            <PageBar title={loaded === null ? 'Repository' : displayName(loaded)} trail={TRAIL} />
 
             <DetailView
-                header={<RepositoryHeader repository={repository.data} renameError={rename.error} onRename={(name) => rename.run(id, name)} />}
+                header={loaded === null
+                    ? <DetailHeaderSkeleton />
+                    : <RepositoryHeader repository={loaded} renameError={rename.error} onRename={(name) => rename.run({ body: { name } })} />}
                 tabs={<TabNav label='Repository' items={TABS} />}
-                rail={<RepositoryProperties repository={repository.data} />}
+                rail={loaded === null ? <DetailRailSkeleton /> : <RepositoryProperties repository={loaded} />}
             >
                 <PageBody fill>
                     <Outlet />

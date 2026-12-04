@@ -7,10 +7,6 @@ export interface TemplateInstalledPayload{
     userId: number;
 }
 
-export interface TemplateDeletedPayload{
-    templateId: number;
-}
-
 export interface TemplateUninstalledPayload{
     templateInstallId: number;
     userId: number | null;

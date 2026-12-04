@@ -1,31 +1,27 @@
-import BaseGateway from '@/shared/gateways/BaseGateway';
-import { Channel } from '@/shared/gateways/Channel';
-import { OnMessage } from '@/shared/gateways/Gateway';
-import { Socket } from '@/shared/gateways/GatewayParams';
-import ConnectionRegistry from '@/shared/gateways/ConnectionRegistry';
-import { Middleware } from '@/shared/middlewares/Middleware';
+import BaseGateway, { Channel, Connection, OnMessage } from '@pollium/readable/gateway/Gateway';
+import { eventBus } from '@pollium/readable/events/EventBus';
+import { Middleware } from '@pollium/readable/http/middleware';
+import { SocketAuthenticatedRoute } from '@pollium/readable/auth/guards';
 import { CurrentUser } from '@/modules/auth/middlewares/CurrentUser';
-import { SocketAuthenticatedRoute } from '@/modules/auth/middlewares/SocketAuthenticatedRoute';
-import OrganizationMembership from '@/modules/organization/models/OrganizationMembership';
-import type { GatewaySocket } from '@/shared/contracts/gateway';
-import type { ResourceSubscribed } from '@quantum/contracts/modules/resource/gateway';
+import { organizationIdsOf } from '@/modules/organization/services/organizationIdsOf';
+import { resourceGateway, type ResourceSubscribed } from '@quantum/contracts/modules/resource/gateway';
 
-export const resourceConnections = new ConnectionRegistry();
+const roomOf = (organizationId: number): string => `resource:org:${organizationId}`;
 
-export const resourceRoom = (organizationId: number): string => `resource:org:${organizationId}`;
-
-@Channel('/resource/stream')
+@Channel(resourceGateway.channel)
 @Middleware(SocketAuthenticatedRoute)
 export default class ResourceGateway extends BaseGateway{
-    protected readonly connections = resourceConnections;
+    constructor(){
+        super();
+        eventBus.on('resource.changed', ({ entity, action, organizationId }) => {
+            this.connections.sendToRoom(roomOf(organizationId), { type: 'resource.changed', data: { entity, action, organizationId } });
+        });
+    }
 
     @OnMessage('subscribe')
-    async subscribe(@CurrentUser() userId: number, @Socket() socket: GatewaySocket): Promise<ResourceSubscribed>{
-        const memberships = await OrganizationMembership.find({ where: { userId } });
-        const organizationIds = [...new Set(memberships.map((membership) => membership.organizationId))];
-        for(const organizationId of organizationIds){
-            this.connections.join(socket, resourceRoom(organizationId));
-        }
+    async subscribe(@CurrentUser() userId: number, @Connection() connection: Connection): Promise<ResourceSubscribed>{
+        const organizationIds = await organizationIdsOf(userId);
+        for(const organizationId of organizationIds) this.connections.join(connection, roomOf(organizationId));
         return { organizationIds };
     }
 }

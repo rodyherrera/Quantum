@@ -1,6 +1,6 @@
-import type { ErrorCode, ErrorTable } from '../../shared/errors';
+import { defineErrors, type ErrorCode } from '@pollium/readable-contracts/errors';
 
-export const TenancyErrors = {
+export const TenancyErrors = defineErrors({
     domain: 'Tenancy',
     causes: {
         OrganizationNotFound: 404,
@@ -17,6 +17,6 @@ export const TenancyErrors = {
         CannotDemoteOwner: 400,
         UserNotFound: 404
     }
-} as const satisfies ErrorTable;
+});
 
 export type TenancyErrorCode = ErrorCode<typeof TenancyErrors>;

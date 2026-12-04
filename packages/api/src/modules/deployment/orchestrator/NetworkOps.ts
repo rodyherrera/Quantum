@@ -1,7 +1,6 @@
-import { Network } from 'dockerode';
+import { logger } from '@pollium/readable/app/logger';
 import { getDockerHost } from './DockerHost';
 import DockerNetwork from '@/modules/docker/models/DockerNetwork';
-import { logger } from '@/shared/utils/Logger';
 import { config } from '@/shared/config';
 
 export const organizationNetworkName = (organizationId: number): string =>
@@ -105,11 +104,10 @@ export const teardownNetwork = async (network: DockerNetwork): Promise<void> => 
         const docker = getDockerHost().client();
         const found = await docker.listNetworks({ filters: { name: [network.dockerNetworkName] } });
         if(found.some((entry) => entry.Name === network.dockerNetworkName)){
-            const live = new Network(docker.modem, network.dockerNetworkName);
+            const live = docker.getNetwork(network.dockerNetworkName);
             const { Containers } = await live.inspect() as { Containers?: Record<string, unknown> };
-            for(const endpoint of Object.keys(Containers ?? {})){
-                await live.disconnect({ Container: endpoint, Force: true }).catch(() => undefined);
-            }
+            await Promise.all(Object.keys(Containers ?? {}).map((endpoint) =>
+                live.disconnect({ Container: endpoint, Force: true }).catch(() => undefined)));
             await live.remove();
         }
     }catch(error){

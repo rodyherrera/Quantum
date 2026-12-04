@@ -15,7 +15,7 @@ describe('organization', () => {
     it('rejects unauthenticated requests', async () => {
         const res = await request(ctx.app, organizationRoutes.list);
 
-        expectError(res, 401, 'Authentication::Unauthorized');
+        expectError(res, 401, 'Auth::Unauthorized');
     });
 
     it('creates an organization with slug, owner membership and default org', async () => {

@@ -1,17 +1,17 @@
-import type { ErrorCode, ErrorTable } from '../../shared/errors';
+import { defineErrors, type ErrorCode } from '@pollium/readable-contracts/errors';
 
-export const TemplateErrors = {
+export const TemplateErrors = defineErrors({
     domain: 'Template',
     causes: {
         NotFound: 404,
         Forbidden: 403,
         SlugAlreadyTaken: 409
     }
-} as const satisfies ErrorTable;
+});
 
 export type TemplateErrorCode = ErrorCode<typeof TemplateErrors>;
 
-export const TemplateInstallErrors = {
+export const TemplateInstallErrors = defineErrors({
     domain: 'TemplateInstall',
     causes: {
         NotFound: 404,
@@ -27,6 +27,6 @@ export const TemplateInstallErrors = {
         ComposeFileNotFound: 400,
         InvalidSignature: 401
     }
-} as const satisfies ErrorTable;
+});
 
 export type TemplateInstallErrorCode = ErrorCode<typeof TemplateInstallErrors>;

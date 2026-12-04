@@ -1,4 +1,4 @@
-import { del, get, post } from '../../shared/routing';
+import { del, get, post } from '@pollium/readable-contracts/routing';
 import type { CreateRegistryCredentialInput } from './http';
 import type { RegistryCredential } from './domain';
 

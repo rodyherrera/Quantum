@@ -1,11 +1,10 @@
+import { Hidden } from '@pollium/readable/database/models';
 import { Entity, Column } from 'typeorm';
 import BaseModel from '@/shared/models/BaseModel';
-import { Hidden } from '@/shared/models/Hidden';
 import { UserRole } from '@quantum/contracts/modules/user/domain';
-import { UserFields } from '../contracts/domain/user';
 
 @Entity()
-export default class User extends BaseModel implements UserFields{
+export default class User extends BaseModel{
     @Column({ type: 'varchar', unique: true })
     username!: string;
 

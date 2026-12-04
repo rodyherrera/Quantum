@@ -1,4 +1,4 @@
-import { eventBus } from '@/shared/events/EventBus';
+import { eventBus } from '@pollium/readable/events/EventBus';
 import type Repository from '@/modules/repository/models/Repository';
 import type Deployment from '../../models/Deployment';
 import type DockerContainer from '@/modules/docker/models/DockerContainer';

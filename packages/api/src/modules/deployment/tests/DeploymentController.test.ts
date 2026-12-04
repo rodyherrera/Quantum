@@ -38,7 +38,7 @@ const createDeployment = async (repository: Repository, overrides: Record<string
 describe('deployment controller', () => {
     it('rejects unauthenticated requests', async () => {
         const res = await request(ctx.app, deploymentRoutes.listByRepository, { params: { repositoryId: 1 } });
-        expectError(res, 401, 'Authentication::Unauthorized');
+        expectError(res, 401, 'Auth::Unauthorized');
     });
 
     it('lists deployments for a repository the caller owns', async () => {

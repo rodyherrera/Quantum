@@ -6,39 +6,29 @@ import PageBar from '@/shared/components/layout/PageBar';
 import ListPageShell from '@/shared/components/ListPageShell';
 import EntitySelect from '@/shared/components/EntitySelect';
 import MetricsOverview from '@/modules/metric/components/MetricsOverview';
-import { useQuery } from '@/shared/hooks/api/use-query';
-import { usePolledQuery } from '@/shared/hooks/api/use-polled-query';
-import { metricApi } from '@/modules/metric/api/api';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { metricRoutes } from '@quantum/contracts/modules/metric/routes';
 import { containerLabel } from '@/modules/metric/utils/container-label';
-import { metricErrorMessages } from '@/modules/metric/utils/error-messages';
-import { errorCopy } from '@/shared/utils/error-copy';
+import { metricCopy as copy } from '@/modules/metric/utils/error-messages';
 import type { Metric } from '@quantum/contracts/modules/metric/domain';
-
-const copy = errorCopy(metricErrorMessages);
 
 const sortByTs = (samples: Metric[]): Metric[] =>
     [...samples].sort((a, b) => new Date(a.ts).valueOf() - new Date(b.ts).valueOf());
 
 const Metrics = () => {
-    const containers = useQuery(metricApi.containers, []);
+    const containers = useQuery(metricRoutes.containers);
     const containerIds = useMemo(() => (containers.data ?? []).map((entry) => entry.containerId), [containers.data]);
     const [containerId, setContainerId] = useRememberedSelection<number>('metrics.container', containerIds);
 
-    const metrics = usePolledQuery(
-        useQuery(
-            (metricContainerId: number, query: { limit?: number }) =>
-                metricApi.byContainer({ path: { containerId: metricContainerId }, query }),
-            [containerId ?? undefined, { limit: 60 }],
-            { enabled: containerId !== null }
-        ),
-        { while: (data) => data !== null, everyMs: 10000 }
-    );
+    // Samples land every few seconds and nothing announces them, so the open chart asks again on its own.
+    const metrics = useQuery(metricRoutes.byContainer, containerId !== null && { path: { containerId }, query: { limit: 60 } }, { pollMs: 10_000 });
 
-    if(containers.loading || containers.error !== undefined){
+    const containersLoading = containers.loading && containers.data === null;
+    if(containersLoading || (containers.error !== undefined && containers.data === null)){
         return (
             <ListPageShell
                 bare
-                loading={containers.loading}
+                loading={containersLoading}
                 skeleton={<PageSkeleton actions={1}><BoardSkeleton stats={5} /></PageSkeleton>}
                 error={containers.error}
                 errorTitle='Could not load applications'
@@ -73,7 +63,7 @@ const Metrics = () => {
 
             <PageBody variant='flush' fill>
                 <ListPageShell
-                    loading={metrics.loading}
+                    loading={metrics.loading && metrics.data === null}
                     skeleton={<BoardSkeleton stats={5} />}
                     error={metrics.error}
                     errorTitle='Could not load metrics'

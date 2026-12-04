@@ -1,9 +1,9 @@
-import SecretCipher from '@/shared/services/SecretCipher';
-import { saveOrConflict } from '@/shared/models/isUniqueViolation';
+import { RegistryCredentialErrors } from '@quantum/contracts/modules/registry/errors';
+import { secretCipher } from '@/shared/services/SecretCipher';
+import { saveOrConflict } from '@/shared/models/saveOrConflict';
 import { assertOrg } from '@/shared/tenancy';
 import GithubAccount from '@/modules/github/models/GithubAccount';
 import RegistryCredential from '../models/RegistryCredential';
-import { RegistryCredentialError } from '../contracts/domain/errors';
 import { normalizeRegistry, registryOf, serverAddressOf } from './registryHost';
 import type { Tenant } from '@/modules/organization/contracts/types/fastify';
 import type { CreateRegistryCredentialInput } from '@quantum/contracts/modules/registry/http';
@@ -23,32 +23,31 @@ export interface PullScope{
 }
 
 export default class RegistryCredentialService{
-    #cipher = new SecretCipher();
 
     async listForOrg(tenant: Tenant, orgId: number): Promise<RegistryCredential[]>{
-        assertOrg(tenant, orgId, RegistryCredentialError.Forbidden);
+        assertOrg(tenant, orgId, RegistryCredentialErrors.Forbidden);
         return RegistryCredential.find({ where: { organizationId: orgId }, order: { registry: 'ASC' } });
     }
 
     async create(tenant: Tenant, orgId: number, input: CreateRegistryCredentialInput): Promise<RegistryCredential>{
-        assertOrg(tenant, orgId, RegistryCredentialError.Forbidden);
+        assertOrg(tenant, orgId, RegistryCredentialErrors.Forbidden);
 
         const registry = normalizeRegistry(input.registry);
-        if(registry === null) throw RegistryCredentialError.InvalidRegistry();
-        if(input.username.trim() === '' || input.secret === '') throw RegistryCredentialError.InvalidRegistry();
+        if(registry === null) throw RegistryCredentialErrors.InvalidRegistry();
+        if(input.username.trim() === '' || input.secret === '') throw RegistryCredentialErrors.InvalidRegistry();
 
         return saveOrConflict(RegistryCredential.create({
             organizationId: orgId,
             registry,
             username: input.username.trim(),
-            secretEnc: this.#cipher.encrypt(input.secret)
-        }).save(), RegistryCredentialError.AlreadyExists);
+            secretEnc: secretCipher.encrypt(input.secret)
+        }).save(), RegistryCredentialErrors.AlreadyExists);
     }
 
     async remove(tenant: Tenant, id: number): Promise<void>{
         const credential = await RegistryCredential.findOneBy({ id });
-        if(!credential) throw RegistryCredentialError.NotFound();
-        assertOrg(tenant, credential.organizationId, RegistryCredentialError.Forbidden);
+        if(!credential) throw RegistryCredentialErrors.NotFound();
+        assertOrg(tenant, credential.organizationId, RegistryCredentialErrors.Forbidden);
         await credential.remove();
     }
 
@@ -59,7 +58,7 @@ export default class RegistryCredentialService{
         if(credential){
             return {
                 username: credential.username,
-                password: this.#cipher.decrypt(credential.secretEnc),
+                password: secretCipher.decrypt(credential.secretEnc),
                 serveraddress: serverAddressOf(registry),
                 source: 'credential'
             };
@@ -71,7 +70,7 @@ export default class RegistryCredentialService{
 
         return {
             username: account.username,
-            password: this.#cipher.decrypt(account.accessToken),
+            password: secretCipher.decrypt(account.accessToken),
             serveraddress: registry,
             source: 'github'
         };

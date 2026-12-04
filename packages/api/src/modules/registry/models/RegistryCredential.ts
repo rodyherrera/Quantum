@@ -1,11 +1,10 @@
+import { Hidden } from '@pollium/readable/database/models';
 import { Entity, Column, Index } from 'typeorm';
 import BaseModel from '@/shared/models/BaseModel';
-import { Hidden } from '@/shared/models/Hidden';
-import { RegistryCredentialFields } from '../contracts/domain/registry';
 
 @Entity()
 @Index(['organizationId', 'registry'], { unique: true })
-export default class RegistryCredential extends BaseModel implements RegistryCredentialFields{
+export default class RegistryCredential extends BaseModel{
     @Column('int')
     organizationId!: number;
 

@@ -1,6 +1,6 @@
-import type { ErrorCode, ErrorTable } from '../../shared/errors';
+import { defineErrors, type ErrorCode } from '@pollium/readable-contracts/errors';
 
-export const RegistryCredentialErrors = {
+export const RegistryCredentialErrors = defineErrors({
     domain: 'RegistryCredential',
     causes: {
         NotFound: 404,
@@ -8,6 +8,6 @@ export const RegistryCredentialErrors = {
         AlreadyExists: 409,
         InvalidRegistry: 400
     }
-} as const satisfies ErrorTable;
+});
 
 export type RegistryCredentialErrorCode = ErrorCode<typeof RegistryCredentialErrors>;

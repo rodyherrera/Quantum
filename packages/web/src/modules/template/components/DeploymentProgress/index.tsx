@@ -1,11 +1,23 @@
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { useChannel } from '@pollium/readable-react/live/useChannel';
+import { setData } from '@pollium/readable-react/query/data';
 import DeploymentSteps from '@/modules/template/components/DeploymentSteps';
 import { LinesSkeleton } from '@/shared/components/skeletons';
-import { useQuery } from '@/shared/hooks/api/use-query';
-import { usePolledQuery } from '@/shared/hooks/api/use-polled-query';
-import { templateInstallApi } from '@/modules/template/api/api';
+import { templateInstallRoutes } from '@quantum/contracts/modules/template/routes';
+import { activityGateway } from '@quantum/contracts/modules/activity/gateway';
 import { latestRun } from '@/modules/template/utils/deployment-run';
 
-const POLL_MS = 2500;
+/* Each step of a deploy that is running lands here the moment the orchestrator records it, newest first. */
+const FollowActivity = ({ installId }: { installId: number }) => {
+    useChannel(activityGateway, {
+        'activity.created': (event) => {
+            if(event.meta.templateInstallId !== installId) return;
+            setData(templateInstallRoutes.activity, { path: { id: installId } }, (events) => events && [event, ...events]);
+        }
+    }, { join: ['subscribe', {}] });
+
+    return null;
+};
 
 interface DeploymentProgressProps{
     installId: number;
@@ -13,17 +25,19 @@ interface DeploymentProgressProps{
 }
 
 const DeploymentProgress = ({ installId, active }: DeploymentProgressProps) => {
-    const activity = usePolledQuery(
-        useQuery((id: number) => templateInstallApi.activity({ path: { id } }), [installId]),
-        { while: () => active, everyMs: POLL_MS }
-    );
+    const activity = useQuery(templateInstallRoutes.activity, { path: { id: installId } });
 
-    if(activity.loading && activity.data === null) return <LinesSkeleton lines={3} />;
+    const follow = active ? <FollowActivity installId={installId} /> : null;
+    if(activity.loading && activity.data === null) return <>{follow}<LinesSkeleton lines={3} /></>;
 
     const steps = latestRun(activity.data ?? []);
-    if(steps.length === 0) return null;
 
-    return <DeploymentSteps steps={steps} />;
+    return (
+        <>
+            {follow}
+            {steps.length === 0 ? null : <DeploymentSteps steps={steps} />}
+        </>
+    );
 };
 
 export default DeploymentProgress;

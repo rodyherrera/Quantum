@@ -1,6 +1,6 @@
-import type { ErrorCode, ErrorTable } from '../../shared/errors';
+import { defineErrors, type ErrorCode } from '@pollium/readable-contracts/errors';
 
-export const GithubErrors = {
+export const GithubErrors = defineErrors({
     domain: 'Github',
     causes: {
         NotConfigured: 500,
@@ -9,6 +9,6 @@ export const GithubErrors = {
         AccountNotFound: 404,
         StateMismatch: 401
     }
-} as const satisfies ErrorTable;
+});
 
 export type GithubErrorCode = ErrorCode<typeof GithubErrors>;

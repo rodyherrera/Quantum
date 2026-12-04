@@ -1,10 +1,10 @@
+import { eventBus } from '@pollium/readable/events/EventBus';
+import { ProjectErrors } from '@quantum/contracts/modules/project/errors';
 import { v4 } from 'uuid';
 import slugify from 'slugify';
-import { eventBus } from '@/shared/events/EventBus';
-import { saveOrConflict } from '@/shared/models/isUniqueViolation';
+import { saveOrConflict } from '@/shared/models/saveOrConflict';
 import { assertOrg } from '@/shared/tenancy';
 import Project from '../models/Project';
-import { ProjectError } from '../contracts/domain/errors';
 import type { Tenant } from '@/modules/organization/contracts/types/fastify';
 import type { CreateProjectInput, UpdateProjectInput } from '@quantum/contracts/modules/project/http';
 
@@ -12,7 +12,7 @@ const DEFAULT_PROJECT_NAME = 'Default Project';
 
 export default class ProjectService{
     async listForOrg(tenant: Tenant, orgId: number): Promise<Project[]>{
-        assertOrg(tenant, orgId, ProjectError.Forbidden);
+        assertOrg(tenant, orgId, ProjectErrors.Forbidden);
         const projects = await Project.find({ where: { organizationId: orgId }, order: { id: 'ASC' } });
         if(projects.length > 0) return projects;
         return [await this.#restoreDefault(orgId)];
@@ -26,44 +26,26 @@ export default class ProjectService{
             isDefault: true
         }).save();
 
-        for(const table of ['repository', 'database']){
-            await Project.query(
-                `UPDATE "${table}" SET "projectId" = $1 WHERE "organizationId" = $2 AND "projectId" NOT IN (SELECT id FROM project)`,
-                [project.id, orgId]
-            );
-        }
-
-        eventBus.emit('project.created', {
-            projectId: project.id,
-            organizationId: project.organizationId,
-            name: project.name
-        });
-
+        await Promise.all(['repository', 'database'].map((table) => Project.query(
+            `UPDATE "${table}" SET "projectId" = $1 WHERE "organizationId" = $2 AND "projectId" NOT IN (SELECT id FROM project)`,
+            [project.id, orgId]
+        )));
         return project;
     }
 
-    async create(userId: number, tenant: Tenant, orgId: number, input: CreateProjectInput): Promise<Project>{
-        assertOrg(tenant, orgId, ProjectError.Forbidden);
-
-        const project = await saveOrConflict(Project.create({
+    create(tenant: Tenant, orgId: number, input: CreateProjectInput): Promise<Project>{
+        assertOrg(tenant, orgId, ProjectErrors.Forbidden);
+        return saveOrConflict(Project.create({
             name: input.name,
             slug: this.#slug(input.name),
             organizationId: orgId
-        }).save(), ProjectError.SlugAlreadyTaken);
-
-        eventBus.emit('project.created', {
-            projectId: project.id,
-            organizationId: project.organizationId,
-            name: project.name
-        });
-
-        return project;
+        }).save(), ProjectErrors.SlugAlreadyTaken);
     }
 
     async getOwned(tenant: Tenant, projectId: number): Promise<Project>{
         const project = await Project.findOneBy({ id: projectId });
-        if(!project) throw ProjectError.NotFound();
-        assertOrg(tenant, project.organizationId, ProjectError.Forbidden);
+        if(!project) throw ProjectErrors.NotFound();
+        assertOrg(tenant, project.organizationId, ProjectErrors.Forbidden);
         return project;
     }
 
