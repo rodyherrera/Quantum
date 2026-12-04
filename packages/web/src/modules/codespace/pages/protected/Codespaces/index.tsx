@@ -9,23 +9,17 @@ import ListRow from '@/shared/components/list/ListRow';
 import ListPageShell from '@/shared/components/ListPageShell';
 import DeleteConfirmDialog from '@/shared/components/DeleteConfirmDialog';
 import EntitySelect from '@/shared/components/EntitySelect';
-import CodespaceStatus from '@/modules/codespace/components/CodespaceStatus';
+import StatusText from '@/shared/components/StatusText';
 import CreateCodespaceDialog from '@/modules/codespace/components/CreateCodespaceDialog';
 import CodespaceAccessDialog from '@/modules/codespace/components/CodespaceAccessDialog';
-import { useQuery } from '@/shared/hooks/api/use-query';
-import { useResource } from '@/shared/hooks/api/use-resource';
-import { usePolledQuery } from '@/shared/hooks/api/use-polled-query';
-import { codespaceApi } from '@/modules/codespace/api/api';
-import { projectRoutes } from '@quantum/contracts/modules/project/routes';
-import { useCurrentOrganizationId } from '@/modules/organization/hooks/use-current-organization-id';
-import { isCodespaceTransient } from '@/modules/codespace/utils/status';
-import { codespaceErrorMessages } from '@/modules/codespace/utils/error-messages';
-import { errorCopy } from '@/shared/utils/error-copy';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { codespaceRoutes } from '@quantum/contracts/modules/codespace/routes';
+import { useProjects } from '@/modules/project/hooks/use-projects';
+import { codespaceStatusColor, codespaceStatusLabel, isCodespaceTransient } from '@/modules/codespace/utils/status';
+import { codespaceCopy as copy } from '@/modules/codespace/utils/error-messages';
 import { formatBytes } from '@/shared/utils/format-bytes';
 import { formatDate, formatDay } from '@/shared/utils/format-date';
 import type { Codespace } from '@quantum/contracts/modules/codespace/domain';
-
-const copy = errorCopy(codespaceErrorMessages);
 
 const COLUMNS = 'grid-cols-[minmax(0,1fr)_auto_auto] md:grid-cols-[minmax(0,1fr)_7.5rem_minmax(0,14rem)_3.5rem_auto]';
 
@@ -35,21 +29,20 @@ const resourcesOf = (codespace: Codespace): string =>
 interface DeleteCodespaceDialogProps{
     codespace: Codespace | null;
     onClose: () => void;
-    onRemoved: () => void;
 }
 
-const DeleteCodespaceDialog = ({ codespace, onClose, onRemoved }: DeleteCodespaceDialogProps) => (
+const DeleteCodespaceDialog = ({ codespace, onClose }: DeleteCodespaceDialogProps) => (
     <DeleteConfirmDialog
         isOpen={codespace !== null}
         title='Delete codespace'
         description={codespace === null
             ? ''
             : `This permanently removes "${codespace.name}" and its container. This action cannot be undone.`}
+        endpoint={codespaceRoutes.remove}
         entityId={codespace?.id ?? null}
-        remove={(id) => codespaceApi.remove({ path: { id } })}
-        getErrorMessage={copy}
+        invalidates={[codespaceRoutes.listByProject]}
+        copy={copy}
         onClose={onClose}
-        onRemoved={onRemoved}
     />
 );
 
@@ -67,7 +60,7 @@ const CodespaceRow = ({ codespace, onAccess, onDelete }: CodespaceRowProps) => (
             <span className='ml-2 hidden text-subtle sm:inline'>{resourcesOf(codespace)}</span>
         </span>
 
-        <CodespaceStatus status={codespace.status} />
+        <StatusText color={codespaceStatusColor(codespace.status)} label={codespaceStatusLabel(codespace.status)} />
 
         <span title={codespace.accessUrl ?? undefined} className='hidden truncate font-mono text-xs text-muted md:block'>
             {codespace.accessUrl ?? '—'}
@@ -89,29 +82,20 @@ const CodespaceRow = ({ codespace, onAccess, onDelete }: CodespaceRowProps) => (
 );
 
 const Codespaces = () => {
-    const organizationId = useCurrentOrganizationId();
-    const projects = useResource(projectRoutes, {
-        list: 'listByOrganization',
-        request: organizationId === null ? null : { path: { orgId: organizationId } }
-    });
+    const projects = useProjects();
     const projectItemsIds = useMemo(() => (projects.data ?? []).map((entry) => entry.id), [projects.data]);
     const [projectId, setProjectId] = useRememberedSelection<number>('codespaces.project', projectItemsIds);
 
-    const codespacesQuery = useQuery(
-        (codespaceProjectId: number) => codespaceApi.listByProject({ path: { projectId: codespaceProjectId } }),
-        [projectId ?? undefined],
-        { enabled: projectId !== null }
-    );
-    const codespaces = usePolledQuery(codespacesQuery, {
-        while: (data) => data.some((codespace) => isCodespaceTransient(codespace.status)),
-        everyMs: 5000
+    // A codespace that is still starting is asked about until it settles; nothing else tells when it does.
+    const codespaces = useQuery(codespaceRoutes.listByProject, projectId !== null && { path: { projectId } }, {
+        pollMs: (data) => data?.some((codespace) => isCodespaceTransient(codespace.status)) ? 5000 : false
     });
 
     const [createOpen, setCreateOpen] = useState(false);
     const [accessTarget, setAccessTarget] = useState<Codespace | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<Codespace | null>(null);
 
-    if(organizationId === null || projects.loading){
+    if(projects.loading && projects.data === null){
         return <PageSkeleton actions={1} columns={3} />;
     }
 
@@ -142,12 +126,12 @@ const Codespaces = () => {
 
             <PageBody variant='flush' fill>
                 <ListPageShell
-                    loading={projects.error === undefined && codespaces.loading}
+                    loading={projects.error === undefined && codespaces.loading && codespaces.data === null}
                     skeleton={<TableSkeleton columns={3} />}
                     error={projects.error ?? codespaces.error}
                     errorTitle={projects.error === undefined ? 'Could not load codespaces' : 'Could not load projects'}
                     getErrorDescription={copy}
-                    onRetry={projects.error === undefined ? codespaces.reload : projects.refresh}
+                    onRetry={projects.error === undefined ? codespaces.reload : projects.reload}
                     showPrompt={projects.error === undefined && projectId === null}
                     prompt={{
                         title: 'Select a project',
@@ -177,7 +161,6 @@ const Codespaces = () => {
                     projectId={projectId}
                     isOpen={createOpen}
                     onClose={setCreateOpen}
-                    onCreated={codespaces.reload}
                 />
             )}
 
@@ -190,7 +173,6 @@ const Codespaces = () => {
             <DeleteCodespaceDialog
                 codespace={deleteTarget}
                 onClose={() => setDeleteTarget(null)}
-                onRemoved={codespaces.reload}
             />
         </>
     );

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { router } from '@/app/router';
+import { appRoutes } from '@pollium/readable-react/app/mount';
+import { appOptions } from '@/app/options';
 import type { RouteObject } from 'react-router-dom';
 
 const flatten = (routes: RouteObject[]): RouteObject[] =>
     routes.flatMap((route) => [route, ...flatten(route.children ?? [])]);
 
-const assembled = (): RouteObject[] => flatten(router.routes as RouteObject[]);
+const assembled = (): RouteObject[] => flatten(appRoutes(appOptions));
 
 const pathsOf = (routes: RouteObject[]): (string | undefined)[] => routes.map((route) => route.path);
 
@@ -40,15 +41,12 @@ describe('the assembled route tree', () => {
     });
 
     it('opens onto the applications and ships no landing', () => {
-        const root = router.routes[0] as RouteObject;
-        const direct = root.children ?? [];
-
-        expect(direct.some((route) => route.index === true)).toBe(true);
+        expect(assembled().some((route) => route.index === true)).toBe(true);
         expect(pathsOf(assembled())).not.toContain('get-started');
     });
 
     it('ends with a catch-all for unknown paths', () => {
-        const root = router.routes[0] as RouteObject;
+        const root = appRoutes(appOptions)[0] as RouteObject;
 
         expect(root.children?.at(-1)?.path).toBe('*');
     });

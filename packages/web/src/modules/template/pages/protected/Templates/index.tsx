@@ -8,27 +8,24 @@ import CenterState from '@/shared/components/CenterState';
 import InstallTemplateDialog from '@/modules/template/components/InstallTemplateDialog';
 import TemplateCatalogue from '@/modules/template/components/TemplateCatalogue';
 import TemplateDetail from '@/modules/template/components/TemplateDetail';
-import { useResource } from '@/shared/hooks/api/use-resource';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
 import { templateRoutes } from '@quantum/contracts/modules/template/routes';
-import { templateErrorMessages } from '@/modules/template/utils/error-messages';
+import { templateCopy as copy } from '@/modules/template/utils/error-messages';
 import { matchesTemplate } from '@/modules/template/utils/template-search';
-import { errorCopy } from '@/shared/utils/error-copy';
 import type { Template } from '@quantum/contracts/modules/template/domain';
-
-const copy = errorCopy(templateErrorMessages);
 
 const Templates = () => {
     const [search, setSearch] = useState('');
     const [selected, setSelected] = useState<Template | null>(null);
     const [installTarget, setInstallTarget] = useState<Template | null>(null);
 
-    const templates = useResource(templateRoutes, { list: 'list' });
+    const templates = useQuery(templateRoutes.list);
 
     const needle = search.trim().toLowerCase();
     const visible = useMemo(() => (templates.data ?? []).filter((template) => matchesTemplate(template, needle)), [templates.data, needle]);
 
     const shown = visible.find((template) => template.id === selected?.id) ?? visible[0] ?? null;
-    const ready = !templates.loading && templates.error === undefined;
+    const ready = templates.data !== null;
 
     return (
         <>
@@ -67,12 +64,12 @@ const Templates = () => {
                     </div>
                 ) : (
                     <ListPageShell
-                        loading={templates.loading}
+                        loading={templates.error === undefined}
                         skeleton={<SplitSkeleton />}
                         error={templates.error}
                         errorTitle='Could not load templates'
                         getErrorDescription={copy}
-                        onRetry={templates.refresh}
+                        onRetry={templates.reload}
                     />
                 )}
             </PageBody>
@@ -81,7 +78,6 @@ const Templates = () => {
                 key={installTarget?.id ?? 'install'}
                 template={installTarget}
                 onClose={() => setInstallTarget(null)}
-                onInstalled={templates.refresh}
             />
         </>
     );

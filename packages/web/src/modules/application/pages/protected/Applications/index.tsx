@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { LinesSkeleton, PageSkeleton, TableSkeleton } from '@/shared/components/skeletons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Input, Label, ListBox, ListBoxItem, Select, TextField } from '@heroui/react';
@@ -14,32 +14,22 @@ import ApplicationsHeader from '@/modules/application/components/ApplicationsHea
 import ApplicationsFilters from '@/modules/application/components/ApplicationsFilters';
 import ApplicationsList from '@/modules/application/components/ApplicationsList';
 import ConnectionStringField from '@/modules/database/components/ConnectionStringField';
-import { useQuery } from '@/shared/hooks/api/use-query';
-import { useResource } from '@/shared/hooks/api/use-resource';
-import { useMutation } from '@/shared/hooks/api/use-mutation';
-import { usePolledQuery } from '@/shared/hooks/api/use-polled-query';
-import { repositoryApi } from '@/modules/repository/api/api';
-import { databaseApi } from '@/modules/database/api/api';
-import { templateInstallApi } from '@/modules/template/api/api';
-import { projectRoutes } from '@quantum/contracts/modules/project/routes';
+import DeleteRepositoryDialog from '@/modules/repository/components/DeleteRepositoryDialog';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { databaseRoutes } from '@quantum/contracts/modules/database/routes';
 import { repositoryRoutes } from '@quantum/contracts/modules/repository/routes';
 import { templateInstallRoutes } from '@quantum/contracts/modules/template/routes';
-import { isInstallTransient } from '@/modules/template/utils/install-status';
-import { useCurrentOrganizationId } from '@/modules/organization/hooks/use-current-organization-id';
-import { isDatabaseTransient } from '@/modules/application/utils/status';
+import { pickProject, useProjects } from '@/modules/project/hooks/use-projects';
 import { buildRows, countKinds, kindOf } from '@/modules/application/utils/application-rows';
 import { formatDate } from '@/shared/utils/format-date';
-import { applicationErrorMessages } from '@/modules/application/utils/error-messages';
-import { errorCopy } from '@/shared/utils/error-copy';
+import { applicationCopy as copy } from '@/modules/application/utils/error-messages';
 import { DatabaseEngine } from '@quantum/contracts/modules/database/domain';
 import type { KindFilter } from '@/modules/application/utils/application-rows';
 import type { TemplateInstallOperation } from '@quantum/contracts/modules/template/http';
 import type { Database } from '@quantum/contracts/modules/database/domain';
-import type { CreateDatabaseInput } from '@quantum/contracts/modules/database/http';
 import type { Repository } from '@quantum/contracts/modules/repository/domain';
 import type { TemplateInstall } from '@quantum/contracts/modules/template/domain';
-
-const copy = errorCopy(applicationErrorMessages);
 
 const ENGINE_LABEL: Record<DatabaseEngine, string> = {
     [DatabaseEngine.Postgres]: 'PostgreSQL',
@@ -51,40 +41,17 @@ const ENGINE_LABEL: Record<DatabaseEngine, string> = {
 
 const ENGINES = Object.values(DatabaseEngine);
 
-interface DeleteApplicationDialogProps{
-    repository: Repository | null;
-    onClose: () => void;
-    onRemoved: () => void;
-}
-
-const DeleteApplicationDialog = ({ repository, onClose, onRemoved }: DeleteApplicationDialogProps) => (
-    <DeleteConfirmDialog
-        isOpen={repository !== null}
-        title='Delete application'
-        description={repository === null
-            ? ''
-            : `This permanently removes "${repository.name}" and its deployments. This action cannot be undone.`}
-        entityId={repository?.id ?? null}
-        remove={(id) => repositoryApi.remove({ path: { id } })}
-        getErrorMessage={copy}
-        onClose={onClose}
-        onRemoved={onRemoved}
-    />
-);
-
 interface CreateDatabaseDialogProps{
     projectId: number | null;
     isOpen: boolean;
     onClose: (isOpen: boolean) => void;
-    onCreated: () => void;
 }
 
-const CreateDatabaseDialog = ({ projectId, isOpen, onClose, onCreated }: CreateDatabaseDialogProps) => {
+const CreateDatabaseDialog = ({ projectId, isOpen, onClose }: CreateDatabaseDialogProps) => {
     const [name, setName] = useState('');
     const [engine, setEngine] = useState<DatabaseEngine>(DatabaseEngine.Postgres);
     const [version, setVersion] = useState('');
-    const create = useMutation((targetProjectId: number, body: CreateDatabaseInput) =>
-        databaseApi.create({ path: { projectId: targetProjectId }, body }));
+    const create = useMutation(databaseRoutes.create);
 
     const reset = () => {
         setName('');
@@ -101,14 +68,12 @@ const CreateDatabaseDialog = ({ projectId, isOpen, onClose, onCreated }: CreateD
     const handleCreate = async () => {
         if(projectId === null || name.trim() === '') return;
 
-        const created = await create
-            .run(projectId, { name: name.trim(), engine, version: version.trim() === '' ? undefined : version.trim() })
-            .then(() => true, () => false);
+        const body = { name: name.trim(), engine, version: version.trim() === '' ? undefined : version.trim() };
+        const created = await create.run({ path: { projectId }, body }).then(() => true, () => false);
 
         if(!created) return;
         reset();
         onClose(false);
-        onCreated();
     };
 
     return (
@@ -168,7 +133,7 @@ interface ConnectionStringDialogProps{
 }
 
 const ConnectionStringDialog = ({ database, onClose }: ConnectionStringDialogProps) => {
-    const connectionString = useQuery((connectionStringId: number) => databaseApi.connectionString({ path: { id: connectionStringId } }), [database?.id], { enabled: database !== null });
+    const connectionString = useQuery(databaseRoutes.connectionString, database !== null && { path: { id: database.id } });
 
     return (
         <Modal
@@ -177,16 +142,16 @@ const ConnectionStringDialog = ({ database, onClose }: ConnectionStringDialogPro
             title={database === null ? 'Connection string' : `Connection string · ${database.name}`}
         >
             <div className='flex flex-col gap-4'>
-                {connectionString.loading && <LinesSkeleton lines={2} />}
+                {connectionString.loading && connectionString.data === null && <LinesSkeleton lines={2} />}
 
-                {!connectionString.loading && connectionString.error !== undefined && (
+                {connectionString.data === null && connectionString.error !== undefined && (
                     <div className='flex flex-col gap-2'>
                         <InlineError>{copy(connectionString.error)}</InlineError>
                         <Button variant='secondary' onPress={connectionString.reload}>Try again</Button>
                     </div>
                 )}
 
-                {!connectionString.loading && connectionString.error === undefined && connectionString.data !== null && (
+                {connectionString.data !== null && (
                     <ConnectionStringField value={connectionString.data.connectionString} />
                 )}
 
@@ -201,12 +166,11 @@ const ConnectionStringDialog = ({ database, onClose }: ConnectionStringDialogPro
 interface RestoreDatabaseDialogProps{
     database: Database | null;
     onClose: () => void;
-    onRestored: () => void;
 }
 
-const RestoreDatabaseDialog = ({ database, onClose, onRestored }: RestoreDatabaseDialogProps) => {
+const RestoreDatabaseDialog = ({ database, onClose }: RestoreDatabaseDialogProps) => {
     const [backupId, setBackupId] = useState<string | null>(null);
-    const restore = useMutation((id: number, backup: string) => databaseApi.restore({ path: { id }, body: { backupId: backup } }));
+    const restore = useMutation(databaseRoutes.restore, { invalidates: [databaseRoutes.listByProject] });
 
     const backups = database?.backups ?? [];
 
@@ -219,12 +183,11 @@ const RestoreDatabaseDialog = ({ database, onClose, onRestored }: RestoreDatabas
     const handleRestore = async () => {
         if(database === null || backupId === null) return;
 
-        const restored = await restore.run(database.id, backupId).then(() => true, () => false);
+        const restored = await restore.run({ path: { id: database.id }, body: { backupId } }).then(() => true, () => false);
         if(!restored) return;
 
         setBackupId(null);
         onClose();
-        onRestored();
     };
 
     return (
@@ -283,31 +246,29 @@ const RestoreDatabaseDialog = ({ database, onClose, onRestored }: RestoreDatabas
 interface DeleteDatabaseDialogProps{
     database: Database | null;
     onClose: () => void;
-    onRemoved: () => void;
 }
 
-const DeleteDatabaseDialog = ({ database, onClose, onRemoved }: DeleteDatabaseDialogProps) => (
+const DeleteDatabaseDialog = ({ database, onClose }: DeleteDatabaseDialogProps) => (
     <DeleteConfirmDialog
         isOpen={database !== null}
         title='Delete database'
         description={database === null
             ? ''
             : `This permanently removes "${database.name}" and its backups. This action cannot be undone.`}
+        endpoint={databaseRoutes.remove}
         entityId={database?.id ?? null}
-        remove={(id) => databaseApi.remove({ path: { id } })}
-        getErrorMessage={copy}
+        invalidates={[databaseRoutes.listByProject]}
+        copy={copy}
         onClose={onClose}
-        onRemoved={onRemoved}
     />
 );
 
 interface UninstallDialogProps{
     install: TemplateInstall | null;
     onClose: () => void;
-    onRemoved: () => void;
 }
 
-const UninstallDialog = ({ install, onClose, onRemoved }: UninstallDialogProps) => (
+const UninstallDialog = ({ install, onClose }: UninstallDialogProps) => (
     <DeleteConfirmDialog
         isOpen={install !== null}
         title='Uninstall template'
@@ -315,11 +276,11 @@ const UninstallDialog = ({ install, onClose, onRemoved }: UninstallDialogProps) 
             ? ''
             : `This permanently removes "${install.name}" and its services. This action cannot be undone.`}
         confirmLabel='Uninstall'
+        endpoint={templateInstallRoutes.remove}
         entityId={install?.id ?? null}
-        remove={(id) => templateInstallApi.remove({ path: { id } })}
-        getErrorMessage={copy}
+        invalidates={[templateInstallRoutes.listByProject]}
+        copy={copy}
         onClose={onClose}
-        onRemoved={onRemoved}
     />
 );
 
@@ -327,27 +288,22 @@ const LoadError = ({ title, error, onRetry }: { title: string; error: Error; onR
     <>
         <PageBar title='Applications' />
         <CenterState>
-            <ErrorState title={title} description={copy(error)} onRetry={onRetry} />
+            <ErrorState title={title} description={copy(error) ?? ''} onRetry={onRetry} />
         </CenterState>
     </>
 );
 
 const Applications = () => {
     const navigate = useNavigate();
-    const organizationId = useCurrentOrganizationId();
-    const projects = useResource(projectRoutes, {
-        list: 'listByOrganization',
-        request: organizationId === null ? null : { path: { orgId: organizationId } }
-    });
+    const projects = useProjects();
     const [params, setParams] = useSearchParams();
     const [kind, setKind] = useState<KindFilter>('all');
     const [search, setSearch] = useState('');
 
     const projectList = projects.data ?? [];
-    const requested = Number(params.get('project'));
-    const projectId = (projectList.find((project) => project.id === requested)
-        ?? projectList.find((project) => project.isDefault)
-        ?? projectList[0])?.id ?? null;
+    const requested = Number(params.get('project')) || null;
+    // A project named in the address is read at once, beside the list that confirms it exists.
+    const projectId = projects.data === null ? requested : pickProject(projects.data, requested)?.id ?? null;
 
     const selectProject = (id: number) => {
         setParams((current) => {
@@ -357,16 +313,10 @@ const Applications = () => {
         }, { replace: true });
     };
 
-    const repositoriesQuery = useResource(repositoryRoutes, { list: 'mine' });
-    const databasesQuery = useQuery((databasesProjectId: number) => databaseApi.listByProject({ path: { projectId: databasesProjectId } }), [projectId ?? undefined], { enabled: projectId !== null });
-    const databases = usePolledQuery(databasesQuery, {
-        while: (data) => data.some((database) => isDatabaseTransient(database.status)),
-        everyMs: 5000
-    });
-    const installsQuery = useResource(templateInstallRoutes, {
-        list: 'listByProject',
-        request: projectId === null ? null : { path: { projectId } }
-    });
+    // The resource stream refreshes these as their containers change, so none of them polls.
+    const repositoriesQuery = useQuery(repositoryRoutes.mine);
+    const databases = useQuery(databaseRoutes.listByProject, projectId !== null && { path: { projectId } });
+    const installsQuery = useQuery(templateInstallRoutes.listByProject, projectId !== null && { path: { projectId } });
 
     const [createDatabaseOpen, setCreateDatabaseOpen] = useState(false);
     const [deleteAppTarget, setDeleteAppTarget] = useState<Repository | null>(null);
@@ -375,37 +325,30 @@ const Applications = () => {
     const [deleteDatabaseTarget, setDeleteDatabaseTarget] = useState<Database | null>(null);
     const [uninstallTarget, setUninstallTarget] = useState<TemplateInstall | null>(null);
 
-    const backup = useMutation((id: number) => databaseApi.backup({ path: { id } }));
-
-    const installs = installsQuery.data;
-    const installsSettling = installs !== null && installs.some((install) => isInstallTransient(install.status));
-    const refreshInstalls = installsQuery.refresh;
-    useEffect(() => {
-        if(!installsSettling) return;
-        const timer = setInterval(refreshInstalls, 4000);
-        return () => clearInterval(timer);
-    }, [installsSettling, refreshInstalls]);
+    const backup = useMutation(databaseRoutes.backup, { invalidates: [databaseRoutes.listByProject] });
+    const operate = useMutation(templateInstallRoutes.operate, { invalidates: [templateInstallRoutes.listByProject] });
+    const redeploy = useMutation(templateInstallRoutes.redeploy, { invalidates: [templateInstallRoutes.listByProject] });
 
     const operateInstall = (install: TemplateInstall, operation: TemplateInstallOperation) => {
-        void installsQuery.operate({ path: { id: install.id }, body: { operation } }).catch(() => undefined);
+        void operate.run({ path: { id: install.id }, body: { operation } }).catch(() => undefined);
     };
 
     const redeployInstall = (install: TemplateInstall) => {
-        void installsQuery.redeploy({ path: { id: install.id } }).catch(() => undefined);
+        void redeploy.run({ path: { id: install.id } }).catch(() => undefined);
     };
 
-    const handleBackup = async (database: Database) => {
-        await backup.run(database.id).then(() => databases.reload(), () => undefined);
+    const handleBackup = (database: Database) => {
+        void backup.run({ path: { id: database.id } }).catch(() => undefined);
     };
 
-    if(organizationId === null || projects.loading || repositoriesQuery.loading){
+    if((projects.loading && projects.data === null) || (repositoriesQuery.loading && repositoriesQuery.data === null)){
         return <PageSkeleton actions={1} columns={5} />;
     }
 
-    if(projects.error !== undefined) return <LoadError title='Could not load projects' error={projects.error} onRetry={projects.refresh} />;
+    if(projects.error !== undefined && projects.data === null) return <LoadError title='Could not load projects' error={projects.error} onRetry={projects.reload} />;
 
-    if(repositoriesQuery.error !== undefined){
-        return <LoadError title='Could not load applications' error={repositoriesQuery.error} onRetry={repositoriesQuery.refresh} />;
+    if(repositoriesQuery.error !== undefined && repositoriesQuery.data === null){
+        return <LoadError title='Could not load applications' error={repositoriesQuery.error} onRetry={repositoriesQuery.reload} />;
     }
 
     const rows = buildRows(
@@ -418,8 +361,8 @@ const Applications = () => {
     const filtered = rows.filter((row) => (kind === 'all' || kindOf(row) === kind) && (query === '' || row.name.toLowerCase().includes(query)));
     const narrowed = query !== '' || kind !== 'all';
 
-    const scopedLoading = projectId !== null && (databases.loading || installsQuery.loading);
-    const scopedError = databases.error ?? installsQuery.error ?? backup.error;
+    const scopedLoading = projectId !== null && ((databases.loading && databases.data === null) || (installsQuery.loading && installsQuery.data === null));
+    const scopedError = databases.error ?? installsQuery.error ?? backup.error ?? operate.error ?? redeploy.error;
 
     return (
         <>
@@ -471,7 +414,7 @@ const Applications = () => {
                         onNavigate={navigate}
                         onDeleteApp={setDeleteAppTarget}
                         onConnectionString={setConnectionTarget}
-                        onBackup={(database) => { void handleBackup(database); }}
+                        onBackup={handleBackup}
                         onRestore={setRestoreTarget}
                         onDeleteDatabase={setDeleteDatabaseTarget}
                         onUninstall={setUninstallTarget}
@@ -485,13 +428,11 @@ const Applications = () => {
                 projectId={projectId}
                 isOpen={createDatabaseOpen}
                 onClose={setCreateDatabaseOpen}
-                onCreated={() => { setCreateDatabaseOpen(false); databases.reload(); }}
             />
 
-            <DeleteApplicationDialog
+            <DeleteRepositoryDialog
                 repository={deleteAppTarget}
                 onClose={() => setDeleteAppTarget(null)}
-                onRemoved={repositoriesQuery.refresh}
             />
 
             <ConnectionStringDialog
@@ -503,19 +444,16 @@ const Applications = () => {
             <RestoreDatabaseDialog
                 database={restoreTarget}
                 onClose={() => setRestoreTarget(null)}
-                onRestored={databases.reload}
             />
 
             <DeleteDatabaseDialog
                 database={deleteDatabaseTarget}
                 onClose={() => setDeleteDatabaseTarget(null)}
-                onRemoved={databases.reload}
             />
 
             <UninstallDialog
                 install={uninstallTarget}
                 onClose={() => setUninstallTarget(null)}
-                onRemoved={installsQuery.refresh}
             />
         </>
     );

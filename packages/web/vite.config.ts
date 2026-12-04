@@ -1,13 +1,11 @@
-import { fileURLToPath, URL } from 'node:url'
-import { defineConfig } from 'vitest/config'
 import react, { reactCompilerPreset } from '@vitejs/plugin-react'
 import babel from '@rolldown/plugin-babel'
 import tailwindcss from '@tailwindcss/vite'
-import typia from '@typia/unplugin/vite'
+import { defineConfig } from 'vite'
+import { readableConfig } from '@pollium/readable-react/app/vite'
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ mode }) => readableConfig({
   plugins: [
-    typia({ tsconfig: './tsconfig.app.json', cache: true }), 
     react(),
     babel({ presets: [reactCompilerPreset()] }),
     tailwindcss()
@@ -19,14 +17,7 @@ export default defineConfig(({ mode }) => ({
     // The public landing builds apart from the dashboard, which is what a self-hosted Quantum serves.
     outDir: mode === 'landing' ? 'dist-landing' : 'dist'
   },
-  resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
-    },
-  },
   test: {
-    environment: 'happy-dom',
-    include: ['src/**/tests/*.test.{ts,tsx}'],
     setupFiles: ['./src/shared/tests/setup.ts']
   }
-}))
+}, { api: process.env.VITE_DEV_API ?? 'http://localhost:7080' }))

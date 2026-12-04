@@ -1,9 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import DeploymentProgress from '@/modules/template/components/DeploymentProgress';
 import { latestRun } from '@/modules/template/utils/deployment-run';
-import { templateInstallApi } from '@/modules/template/api/api';
+import { routeFetch } from '@/shared/tests/fetch-stub';
 import { resetStores } from '@/shared/tests/store-reset';
 import { ActivityLevel } from '@quantum/contracts/modules/activity/domain';
 import type { Root } from 'react-dom/client';
@@ -33,7 +33,6 @@ const settle = async (rounds = 8) => {
 afterEach(async () => {
     await act(async () => { root?.unmount(); });
     container?.remove();
-    vi.restoreAllMocks();
     resetStores();
 });
 
@@ -46,7 +45,7 @@ describe('deployment progress', () => {
     });
 
     it('renders the steps with their outcome and duration', async () => {
-        vi.spyOn(templateInstallApi, 'activity').mockResolvedValue(EVENTS);
+        routeFetch({ 'GET /template/install/4/activity': [200, { data: EVENTS }] });
         container = document.createElement('div');
         document.body.appendChild(container);
         root = createRoot(container);

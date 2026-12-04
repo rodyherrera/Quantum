@@ -1,19 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { useChannel } from '@pollium/readable-react/live/useChannel';
+import { setData } from '@pollium/readable-react/query/data';
 import { PageSkeleton } from '@/shared/components/skeletons';
 import PageBar from '@/shared/components/layout/PageBar';
 import PageBody from '@/shared/components/layout/PageBody';
 import ViewTabs from '@/shared/components/layout/ViewTabs';
 import ListPageShell from '@/shared/components/ListPageShell';
 import EventsTable from '@/modules/activity/components/EventsTable';
-import { useQuery } from '@/shared/hooks/api/use-query';
-import { useChannel } from '@/shared/hooks/socket/use-channel';
-import { activityApi } from '@/modules/activity/api/api';
-import { activityErrorMessages } from '@/modules/activity/utils/error-messages';
-import { errorCopy } from '@/shared/utils/error-copy';
+import { activityRoutes } from '@quantum/contracts/modules/activity/routes';
+import { activityGateway } from '@quantum/contracts/modules/activity/gateway';
+import { activityCopy as copy } from '@/modules/activity/utils/error-messages';
 import { ActivityLevel } from '@quantum/contracts/modules/activity/domain';
 import type { ActivityEvent } from '@quantum/contracts/modules/activity/domain';
-
-const copy = errorCopy(activityErrorMessages);
 
 type LevelFilter = 'all' | ActivityLevel;
 
@@ -30,23 +29,19 @@ const countOf = (events: ActivityEvent[], level: LevelFilter): number =>
     level === 'all' ? events.length : events.filter((event) => event.level === level).length;
 
 const Events = () => {
-    const history = useQuery(activityApi.list, []);
-    const [events, setEvents] = useState<ActivityEvent[]>([]);
+    // The stream keeps the list current while it is open, so it is read again only when the page opens.
+    const history = useQuery(activityRoutes.list, {}, { fresh: true });
     const [level, setLevel] = useState<LevelFilter>('all');
 
-    useEffect(() => {
-        if(history.data) setEvents(history.data.items);
-    }, [history.data]);
+    useChannel(activityGateway, {
+        'activity.created': (event) => {
+            setData(activityRoutes.list, {}, (page) => page && { ...page, items: [event, ...page.items] });
+        }
+    }, { join: ['subscribe', {}] });
 
-    const channel = useChannel('/activity/stream', {
-        'activity.created': (event) => setEvents((previous) => [event, ...previous])
-    });
+    if(history.loading && history.data === null) return <PageSkeleton columns={4} />;
 
-    useEffect(() => {
-        if(channel.status === 'open') channel.send('subscribe', {});
-    }, [channel]);
-
-    if(history.loading) return <PageSkeleton columns={4} />;
+    const events = history.data?.items ?? [];
 
     const shown = level === 'all' ? events : events.filter((event) => event.level === level);
 

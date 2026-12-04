@@ -1,36 +1,27 @@
 import { Button } from '@heroui/react';
-import typia from 'typia';
+import { useForm } from '@pollium/readable-react/forms/useForm';
+import { session } from '@pollium/readable-react/session/session';
 import PageBar from '@/shared/components/layout/PageBar';
 import PageBody from '@/shared/components/layout/PageBody';
 import PageIntro from '@/shared/components/layout/PageIntro';
 import SettingsSection, { SettingsBlock } from '@/shared/components/SettingsSection';
 import Form from '@/shared/components/forms/Form';
 import Field from '@/shared/components/forms/Field';
-import { useForm } from '@/shared/hooks/forms/use-form';
 import { useSavedFlash } from '@/shared/hooks/forms/use-saved-flash';
-import { authApi } from '@/modules/auth/api/api';
-import { authErrorMessages } from '@/modules/auth/utils/error-messages';
+import { authRoutes } from '@quantum/contracts/modules/auth/routes';
+import { authCopy } from '@/modules/auth/utils/error-messages';
 import { SETTINGS_TRAIL } from '@/modules/organization/utils/settings-trail';
-import { useSessionStore } from '@/shared/store/session';
-import type { AuthSubmitErrorCode } from '@/modules/auth/utils/error-messages';
-import type { UpdatePasswordInput } from '@quantum/contracts/modules/auth/http';
-
-const changePasswordErrorFields: Partial<Record<AuthSubmitErrorCode, keyof UpdatePasswordInput>> = {
-    'Authentication::PasswordConfirmMismatch': 'passwordConfirm'
-};
 
 const ChangePassword = () => {
     const [saved, flashSaved] = useSavedFlash();
-    const setToken = useSessionStore((state) => state.setToken);
 
-    const form = useForm<UpdatePasswordInput>({
-        validate: typia.createValidate<UpdatePasswordInput>(),
-        submitErrorMessages: authErrorMessages,
-        submitErrorFields: changePasswordErrorFields,
-        initialValues: { passwordCurrent: '', password: '', passwordConfirm: '' },
-        onSubmit: async (values) => {
-            const session = await authApi.updatePassword({ body: values });
-            setToken(session.token);
+    const form = useForm(authRoutes.updatePassword, {
+        initial: { passwordCurrent: '', password: '', passwordConfirm: '' },
+        copy: authCopy,
+        fieldOf: { 'Auth::PasswordConfirmMismatch': 'passwordConfirm' },
+        onDone: ({ token }) => {
+            // A new password cuts every older session, this one too: it goes on with the token just issued.
+            session.start(token);
             form.reset();
             flashSaved();
         }

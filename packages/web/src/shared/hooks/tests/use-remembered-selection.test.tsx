@@ -50,13 +50,13 @@ describe('useRememberedSelection', () => {
         expect(harness.current[0]).toBe(1);
     });
 
-    it('waits for the list before deciding', async () => {
+    it('uses the remembered choice before the list arrives, so what depends on it loads beside the list', async () => {
         localStorage.setItem(KEY, '2');
 
         const harness = await renderHook(() => useRememberedSelection('test.repository', []));
         await flush();
 
-        expect(harness.current[0]).toBeNull();
+        expect(harness.current[0]).toBe(2);
         expect(localStorage.getItem(KEY)).toBe('2');
     });
 

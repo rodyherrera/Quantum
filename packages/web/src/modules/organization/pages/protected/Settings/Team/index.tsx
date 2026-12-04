@@ -2,7 +2,10 @@ import { useState } from 'react';
 import { FieldsSkeleton } from '@/shared/components/skeletons';
 import { Button, Chip, Label } from '@heroui/react';
 import { Trash2 } from 'lucide-react';
-import typia from 'typia';
+import { useForm } from '@pollium/readable-react/forms/useForm';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { setData } from '@pollium/readable-react/query/data';
 import PageBar from '@/shared/components/layout/PageBar';
 import PageBody from '@/shared/components/layout/PageBody';
 import PageIntro from '@/shared/components/layout/PageIntro';
@@ -14,22 +17,14 @@ import DeleteConfirmDialog from '@/shared/components/DeleteConfirmDialog';
 import SingleFieldDialog from '@/shared/components/SingleFieldDialog';
 import Field from '@/shared/components/forms/Field';
 import EntitySelect from '@/shared/components/EntitySelect';
-import { useForm } from '@/shared/hooks/forms/use-form';
-import { useResource } from '@/shared/hooks/api/use-resource';
-import { useMutation } from '@/shared/hooks/api/use-mutation';
-import { useSession } from '@/modules/auth/hooks/use-session';
+import { useCurrentUser } from '@/modules/auth/hooks/use-current-user';
 import { organizationRoutes } from '@quantum/contracts/modules/organization/routes';
-import { organizationApi } from '@/modules/organization/api/api';
 import { useCurrentOrganizationId } from '@/modules/organization/hooks/use-current-organization-id';
-import { tenancyErrorMessages } from '@/modules/organization/utils/error-messages';
+import { tenancyCopy as copy } from '@/modules/organization/utils/error-messages';
 import { SETTINGS_TRAIL } from '@/modules/organization/utils/settings-trail';
-import { errorCopy } from '@/shared/utils/error-copy';
 import { formatDate, formatDay } from '@/shared/utils/format-date';
 import { OrganizationRole } from '@quantum/contracts/modules/organization/domain';
 import type { Member } from '@quantum/contracts/modules/organization/domain';
-import type { InviteMemberInput, UpdateMemberInput } from '@quantum/contracts/modules/organization/http';
-
-const copy = errorCopy(tenancyErrorMessages);
 
 const ROLES: OrganizationRole[] = [
     OrganizationRole.Owner,
@@ -48,19 +43,14 @@ const ROLE_LABELS: Record<OrganizationRole, string> = {
 interface InviteMemberDialogProps{
     organizationId: number;
     onClose: () => void;
-    onInvited: () => void;
 }
 
-const InviteMemberDialog = ({ organizationId, onClose, onInvited }: InviteMemberDialogProps) => {
-    const form = useForm<InviteMemberInput>({
-        validate: typia.createValidate<InviteMemberInput>(),
-        submitErrorMessages: tenancyErrorMessages,
-        initialValues: { email: '', role: OrganizationRole.Member },
-        onSubmit: async (values) => {
-            await organizationApi.invite({ path: { orgId: organizationId }, body: values });
-            onInvited();
-            onClose();
-        }
+const InviteMemberDialog = ({ organizationId, onClose }: InviteMemberDialogProps) => {
+    const form = useForm(organizationRoutes.invite, {
+        initial: { email: '', role: OrganizationRole.Member },
+        path: { orgId: organizationId },
+        copy,
+        onDone: onClose
     });
 
     return (
@@ -155,11 +145,9 @@ interface RemoveMemberDialogProps{
     organizationId: number;
     member: Member | null;
     onClose: () => void;
-    onRemoved: () => void;
-    onOptimisticRemove: () => () => void;
 }
 
-const RemoveMemberDialog = ({ organizationId, member, onClose, onRemoved, onOptimisticRemove }: RemoveMemberDialogProps) => (
+const RemoveMemberDialog = ({ organizationId, member, onClose }: RemoveMemberDialogProps) => (
     <DeleteConfirmDialog
         isOpen={member !== null}
         title='Remove member'
@@ -167,30 +155,28 @@ const RemoveMemberDialog = ({ organizationId, member, onClose, onRemoved, onOpti
             ? ''
             : `This removes ${member.username} from the organization. They will lose access to its projects.`}
         confirmLabel='Remove'
+        endpoint={organizationRoutes.removeMember}
         entityId={member?.id ?? null}
-        remove={(memberId) => organizationApi.removeMember({ path: { orgId: organizationId, id: memberId } })}
-        getErrorMessage={copy}
-        optimistic={onOptimisticRemove}
+        path={{ orgId: organizationId }}
+        copy={copy}
+        optimistic={() => setData(organizationRoutes.members, { path: { orgId: organizationId } },
+            (list) => list?.filter((item) => item.id !== member?.id))}
         onClose={onClose}
-        onRemoved={onRemoved}
     />
 );
 
 interface MembersProps{
     organizationId: number;
     members: Member[];
-    onChanged: () => void;
-    onOptimisticRemove: (id: number) => () => void;
 }
 
-const Members = ({ organizationId, members, onChanged, onOptimisticRemove }: MembersProps) => {
-    const { user } = useSession();
-    const updateRole = useMutation((memberId: number, body: UpdateMemberInput) =>
-        organizationApi.updateMember({ path: { orgId: organizationId, id: memberId }, body }));
+const Members = ({ organizationId, members }: MembersProps) => {
+    const user = useCurrentUser();
+    const updateRole = useMutation(organizationRoutes.updateMember, { path: { orgId: organizationId } });
     const [removeTarget, setRemoveTarget] = useState<Member | null>(null);
 
     const changeRole = (member: Member, role: OrganizationRole) => {
-        void updateRole.run(member.id, { role }).then(() => onChanged(), () => undefined);
+        void updateRole.run({ path: { id: member.id }, body: { role } }).catch(() => undefined);
     };
 
     return (
@@ -214,8 +200,6 @@ const Members = ({ organizationId, members, onChanged, onOptimisticRemove }: Mem
                 organizationId={organizationId}
                 member={removeTarget}
                 onClose={() => setRemoveTarget(null)}
-                onRemoved={onChanged}
-                onOptimisticRemove={() => onOptimisticRemove(removeTarget?.id ?? -1)}
             />
         </div>
     );
@@ -223,14 +207,11 @@ const Members = ({ organizationId, members, onChanged, onOptimisticRemove }: Mem
 
 const Team = () => {
     const organizationId = useCurrentOrganizationId();
-    const members = useResource(organizationRoutes, {
-        list: 'members',
-        request: organizationId === null ? null : { path: { orgId: organizationId } }
-    });
+    const members = useQuery(organizationRoutes.members, organizationId !== null && { path: { orgId: organizationId } });
     const [inviteOpen, setInviteOpen] = useState(false);
 
     const items = members.data ?? [];
-    const loaded = organizationId !== null && !members.loading && members.error === undefined;
+    const loaded = organizationId !== null && members.data !== null;
     const inviteButton = (
         <Button size='sm' onPress={() => setInviteOpen(true)}>
             Invite member
@@ -247,12 +228,12 @@ const Team = () => {
 
                     <ListPageShell
                         bare
-                        loading={organizationId === null || members.loading}
+                        loading={organizationId === null || (members.loading && members.data === null)}
                         skeleton={<FieldsSkeleton rows={3} />}
                         error={organizationId === null ? undefined : members.error}
                         errorTitle='Could not load team members'
                         getErrorDescription={copy}
-                        onRetry={members.refresh}
+                        onRetry={members.reload}
                         isEmpty={items.length === 0}
                         empty={{
                             title: 'No members yet',
@@ -264,8 +245,6 @@ const Team = () => {
                             <Members
                                 organizationId={organizationId}
                                 members={items}
-                                onChanged={members.refresh}
-                                onOptimisticRemove={(id) => members.patch((list) => list.filter((item) => item.id !== id))}
                             />
                         )}
                     </ListPageShell>
@@ -276,7 +255,6 @@ const Team = () => {
                 <InviteMemberDialog
                     organizationId={organizationId}
                     onClose={() => setInviteOpen(false)}
-                    onInvited={members.refresh}
                 />
             )}
         </>

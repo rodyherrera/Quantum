@@ -89,6 +89,22 @@ export const DetailSkeleton = ({ actions = 4, tabs = 4 }: DetailSkeletonProps) =
     </Loading>
 );
 
+/* The header of an entity page while its entity loads; the tab below it loads at the same time. */
+export const DetailHeaderSkeleton = ({ actions = 1 }: { actions?: number }) => (
+    <Loading className='flex flex-wrap items-start justify-between gap-4 px-5 pt-6 sm:px-7'>
+        <Skeleton className='h-6 w-56 max-w-full' />
+        <div className='flex gap-1.5'>
+            {Array.from({ length: actions }, (_, index) => <Skeleton key={index} className='h-8 w-20' />)}
+        </div>
+    </Loading>
+);
+
+export const DetailRailSkeleton = () => (
+    <Loading className='flex flex-col gap-3 pt-6'>
+        {Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className={cn('h-3', WIDTHS[index % WIDTHS.length])} />)}
+    </Loading>
+);
+
 interface FieldsSkeletonProps{
     rows?: number;
     className?: string;

@@ -7,7 +7,7 @@ import InlineError from '@/shared/components/InlineError';
 import SaveStatus from '@/shared/components/forms/SaveStatus';
 import GenerateSecretButton from '@/shared/components/forms/GenerateSecretButton';
 import { isSecretVariable } from '@/shared/utils/secret-variable';
-import { useMutation } from '@/shared/hooks/api/use-mutation';
+import { toError } from '@pollium/readable-react/http/ApiError';
 import { useAutosave } from '@/shared/hooks/forms/use-autosave';
 import {
     addEnvVarRow,
@@ -98,7 +98,7 @@ const EnvironmentVariableRow = ({ row, onChange, onRemove }: EnvironmentVariable
 interface EnvironmentVariablesEditorProps{
     variables: Record<string, string>;
     save: (variables: Record<string, string>) => Promise<unknown>;
-    getErrorMessage: (error: Error) => string;
+    getErrorMessage: (error: Error) => string | null;
     title?: string;
     description: string;
     emptyDescription: string;
@@ -115,11 +115,15 @@ const EnvironmentVariablesEditor = ({
     fills = true
 }: EnvironmentVariablesEditorProps) => {
     const [rows, setRows] = useState<EnvVarRow[]>(() => envVarRowsFrom(variables));
-    const update = useMutation((next: Record<string, string>) => save(next));
+    const [error, setError] = useState<Error | undefined>(undefined);
     const saver = useAutosave<Record<string, string>>({
         value: envVarRowsToMap(rows),
         save: async (next) => {
-            await update.run(next);
+            setError(undefined);
+            await save(next).catch((cause: unknown) => {
+                setError(toError(cause));
+                throw cause;
+            });
         }
     });
 
@@ -169,8 +173,8 @@ const EnvironmentVariablesEditor = ({
                 </div>
             )}
 
-            {update.error !== undefined && (
-                <InlineError className='border-t border-separator px-4 py-2.5'>{getErrorMessage(update.error)}</InlineError>
+            {error !== undefined && (
+                <InlineError className='border-t border-separator px-4 py-2.5'>{getErrorMessage(error)}</InlineError>
             )}
         </section>
     );

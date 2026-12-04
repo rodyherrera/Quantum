@@ -1,9 +1,9 @@
 import { TextField, Label, Input, TextArea, FieldError } from '@heroui/react';
 import type { ReactNode } from 'react';
-import type { FieldBinding, FormApi } from '@/shared/contracts/form';
+import type { FieldBinding, Form } from '@pollium/readable-react/forms/useForm';
 
-interface FieldProps<T extends object>{
-    form: FormApi<T>;
+interface FieldProps<T extends object, O>{
+    form: Form<T, O>;
     name: keyof T & string;
     label?: string;
     type?: string;
@@ -13,7 +13,7 @@ interface FieldProps<T extends object>{
     children?: (binding: FieldBinding<unknown>) => ReactNode;
 }
 
-const Field = <T extends object>({
+const Field = <T extends object, O>({
     form,
     name,
     label,
@@ -22,7 +22,7 @@ const Field = <T extends object>({
     autoComplete,
     multiline,
     children
-}: FieldProps<T>) => {
+}: FieldProps<T, O>) => {
     const binding = form.field(name);
 
     if(children) return <>{children(binding as FieldBinding<unknown>)}</>;

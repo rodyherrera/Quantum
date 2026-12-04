@@ -17,7 +17,8 @@ export const useRememberedSelection = <T extends SelectionId>(
     key: string,
     available: readonly T[]
 ): [T | null, (value: T | null) => void] => {
-    const [selected, setSelected] = useState<T | null>(null);
+    // The remembered choice is used at once, so what depends on it loads beside the list that confirms it.
+    const [selected, setSelected] = useState<T | null>(() => storeFor(key).read() as T | null);
 
     const select = useCallback((value: T | null) => {
         storeFor(key).write(value);

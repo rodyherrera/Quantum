@@ -9,39 +9,36 @@ import ListPageShell from '@/shared/components/ListPageShell';
 import DeleteConfirmDialog from '@/shared/components/DeleteConfirmDialog';
 import CreateProjectDialog from '@/modules/project/components/CreateProjectDialog';
 import RenameProjectDialog from '@/modules/project/components/RenameProjectDialog';
-import { useResource } from '@/shared/hooks/api/use-resource';
-import { projectApi } from '@/modules/project/api/api';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { setData } from '@pollium/readable-react/query/data';
 import { projectRoutes } from '@quantum/contracts/modules/project/routes';
 import { useCurrentOrganizationId } from '@/modules/organization/hooks/use-current-organization-id';
-import { projectErrorMessages } from '@/modules/project/utils/error-messages';
-import { errorCopy } from '@/shared/utils/error-copy';
+import { projectCopy as copy } from '@/modules/project/utils/error-messages';
 import { formatDate, formatDay } from '@/shared/utils/format-date';
 import type { Project } from '@quantum/contracts/modules/project/domain';
-
-const copy = errorCopy(projectErrorMessages);
 
 const COLUMNS = 'grid-cols-[minmax(0,1fr)_1.75rem] sm:grid-cols-[minmax(0,1fr)_12rem_4.5rem_1.75rem]';
 
 interface DeleteProjectDialogProps{
+    organizationId: number;
     project: Project | null;
     onClose: () => void;
-    onDeleted: () => void;
-    onOptimisticDelete: () => () => void;
 }
 
-const DeleteProjectDialog = ({ project, onClose, onDeleted, onOptimisticDelete }: DeleteProjectDialogProps) => (
+const DeleteProjectDialog = ({ organizationId, project, onClose }: DeleteProjectDialogProps) => (
     <DeleteConfirmDialog
         isOpen={project !== null}
         title='Delete project'
         description={project === null
             ? ''
             : `This permanently removes "${project.name}" and its resources. This action cannot be undone.`}
+        endpoint={projectRoutes.remove}
         entityId={project?.id ?? null}
-        remove={(projectId) => projectApi.remove({ path: { id: projectId } })}
-        getErrorMessage={copy}
-        optimistic={onOptimisticDelete}
+        invalidates={[projectRoutes.listByOrganization]}
+        copy={copy}
+        optimistic={() => setData(projectRoutes.listByOrganization, { path: { orgId: organizationId } },
+            (items) => items?.filter((item) => item.id !== project?.id))}
         onClose={onClose}
-        onRemoved={onDeleted}
     />
 );
 
@@ -102,15 +99,12 @@ const ProjectsList = ({ projects, onRename, onDelete }: ProjectsListProps) => (
 
 const Projects = () => {
     const organizationId = useCurrentOrganizationId();
-    const projects = useResource(projectRoutes, {
-        list: 'listByOrganization',
-        request: organizationId === null ? null : { path: { orgId: organizationId } }
-    });
+    const projects = useQuery(projectRoutes.listByOrganization, organizationId !== null && { path: { orgId: organizationId } });
     const [createOpen, setCreateOpen] = useState(false);
     const [renameTarget, setRenameTarget] = useState<Project | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
 
-    if(organizationId === null || projects.loading){
+    if(organizationId === null || (projects.loading && projects.data === null)){
         return <PageSkeleton actions={1} columns={3} />;
     }
 
@@ -130,7 +124,7 @@ const Projects = () => {
                     error={projects.error}
                     errorTitle='Could not load projects'
                     getErrorDescription={copy}
-                    onRetry={projects.refresh}
+                    onRetry={projects.reload}
                     isEmpty={items.length === 0}
                     empty={{
                         title: 'No projects yet',
@@ -146,23 +140,18 @@ const Projects = () => {
                 organizationId={organizationId}
                 isOpen={createOpen}
                 onClose={setCreateOpen}
-                onCreated={projects.refresh}
             />
 
             <RenameProjectDialog
                 key={renameTarget?.id ?? 'rename'}
                 project={renameTarget}
                 onClose={() => setRenameTarget(null)}
-                onRenamed={projects.refresh}
             />
 
             <DeleteProjectDialog
+                organizationId={organizationId}
                 project={deleteTarget}
                 onClose={() => setDeleteTarget(null)}
-                onDeleted={projects.refresh}
-                onOptimisticDelete={() => projects.patch(
-                    (items) => items.filter((item) => item.id !== deleteTarget?.id)
-                )}
             />
         </>
     );

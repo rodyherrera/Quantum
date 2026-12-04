@@ -2,7 +2,7 @@ import { NavLink } from 'react-router-dom';
 import { cn } from '@heroui/react';
 import { LogOut, Search } from 'lucide-react';
 import { navGroups, settingsEntry, settingsGroups } from '@/app/navigation/sections';
-import { endSession } from '@/shared/services/end-session';
+import { session } from '@pollium/readable-react/session/session';
 import { usePaletteStore } from '@/shared/store/palette';
 import ThemeToggle from '@/shared/components/layout/ThemeToggle';
 import { iconButtonClass, navItemClass, navLabelClass } from '@/shared/components/layout/sidebar-classes';
@@ -93,7 +93,7 @@ const AppSidebar = ({ panel, collapsed, organization, account, shortcuts }: AppS
                     <settingsEntry.icon className='size-[0.9375rem]' aria-hidden='true' />
                 </NavLink>
 
-                <button type='button' onClick={() => { void endSession(); }} aria-label='Sign out' title='Sign out' className={iconButtonClass}>
+                <button type='button' onClick={() => session.end()} aria-label='Sign out' title='Sign out' className={iconButtonClass}>
                     <LogOut className='size-[0.9375rem]' aria-hidden='true' />
                 </button>
             </footer>

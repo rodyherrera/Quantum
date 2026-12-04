@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { useChannel } from '@pollium/readable-react/live/useChannel';
+import { setData } from '@pollium/readable-react/query/data';
 import { TableSkeleton } from '@/shared/components/skeletons';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { Button } from '@heroui/react';
@@ -10,25 +14,17 @@ import DeleteConfirmDialog from '@/shared/components/DeleteConfirmDialog';
 import ConfirmDialog from '@/shared/components/ConfirmDialog';
 import DeploymentPipelinePanel from '@/modules/repository/components/DeploymentPipelinePanel';
 import DeploymentsTable from '@/modules/repository/components/DeploymentsTable';
-import { useQuery } from '@/shared/hooks/api/use-query';
-import { useResource } from '@/shared/hooks/api/use-resource';
-import { useMutation } from '@/shared/hooks/api/use-mutation';
-import { useChannel } from '@/shared/hooks/socket/use-channel';
-import { repositoryApi } from '@/modules/repository/api/api';
-import { deploymentApi } from '@/modules/repository/api/deployment-api';
+import { repositoryRoutes } from '@quantum/contracts/modules/repository/routes';
 import { deploymentRoutes } from '@quantum/contracts/modules/deployment/routes';
-import { activityApi } from '@/modules/activity/api/api';
+import { deploymentGateway } from '@quantum/contracts/modules/deployment/gateway';
+import { activityRoutes } from '@quantum/contracts/modules/activity/routes';
+import { activityGateway } from '@quantum/contracts/modules/activity/gateway';
 import { isDeploymentInProgress } from '@/modules/repository/utils/deployment-status';
 import { isContainerRunning } from '@/modules/application/utils/container-status';
-import { repositoryDetailErrorMessages } from '@/modules/repository/utils/error-messages';
-import { errorCopy } from '@/shared/utils/error-copy';
+import { repositoryDetailCopy as copy } from '@/modules/repository/utils/error-messages';
 import { RepositoryOperation } from '@quantum/contracts/modules/repository/domain';
 import type { Deployment, DeploymentStatusFrame } from '@quantum/contracts/modules/deployment/domain';
-import type { RepositoryOperationInput } from '@quantum/contracts/modules/deployment/http';
 import type { Repository } from '@quantum/contracts/modules/repository/domain';
-import type { ActivityEvent } from '@quantum/contracts/modules/activity/domain';
-
-const copy = errorCopy(repositoryDetailErrorMessages);
 
 const LOG_LINE_LIMIT = 200;
 
@@ -73,23 +69,18 @@ const DeploymentsHeader = ({ repository, isOperating, onOperate }: DeploymentsHe
 interface RollbackDeploymentDialogProps{
     deployment: Deployment | null;
     onClose: () => void;
-    onRolledBack: () => void;
 }
 
-const RollbackDeploymentDialog = ({ deployment, onClose, onRolledBack }: RollbackDeploymentDialogProps) => {
-    const rollback = useMutation((repositoryId: number, deploymentId: number) =>
-        repositoryApi.rollback({ path: { id: repositoryId, deploymentId } }));
+const RollbackDeploymentDialog = ({ deployment, onClose }: RollbackDeploymentDialogProps) => {
+    const rollback = useMutation(repositoryRoutes.rollback, { invalidates: [deploymentRoutes.listByRepository] });
 
     const handleConfirm = async () => {
         if(deployment === null) return;
 
         const rolledBack = await rollback
-            .run(deployment.repositoryId, deployment.id)
+            .run({ path: { id: deployment.repositoryId, deploymentId: deployment.id } })
             .then(() => true, () => false);
-        if(!rolledBack) return;
-
-        onClose();
-        onRolledBack();
+        if(rolledBack) onClose();
     };
 
     return (
@@ -109,47 +100,39 @@ const RollbackDeploymentDialog = ({ deployment, onClose, onRolledBack }: Rollbac
 interface DeleteDeploymentDialogProps{
     deployment: Deployment | null;
     onClose: () => void;
-    onDeleted: () => void;
 }
 
-const DeleteDeploymentDialog = ({ deployment, onClose, onDeleted }: DeleteDeploymentDialogProps) => (
+const DeleteDeploymentDialog = ({ deployment, onClose }: DeleteDeploymentDialogProps) => (
     <DeleteConfirmDialog
         isOpen={deployment !== null}
         title='Delete deployment'
         description='This permanently deletes this deployment record. This action cannot be undone.'
+        endpoint={deploymentRoutes.remove}
         entityId={deployment?.id ?? null}
-        remove={(id) => deploymentApi.remove({ path: { id } })}
-        getErrorMessage={copy}
+        invalidates={[deploymentRoutes.listByRepository]}
+        copy={copy}
         onClose={onClose}
-        onRemoved={onDeleted}
     />
 );
 
 const Deployments = () => {
     const { repositoryId } = useParams<{ repositoryId: string }>();
-    const id = repositoryId !== undefined ? Number(repositoryId) : undefined;
+    const id = Number(repositoryId);
     const [searchParams, setSearchParams] = useSearchParams();
 
-    const repository = useQuery((repositoryId: number) => repositoryApi.get({ path: { id: repositoryId } }), [id]);
-    const deploymentsQuery = useResource(deploymentRoutes, {
-        list: 'listByRepository',
-        request: id === undefined ? null : { path: { repositoryId: id } }
-    });
+    const repository = useQuery(repositoryRoutes.get, { path: { id } });
+    const deploymentsQuery = useQuery(deploymentRoutes.listByRepository, { path: { repositoryId: id } });
 
     const [activeJobId, setActiveJobId] = useState<string | null>(() => searchParams.get('job'));
     const [pipelineDone, setPipelineDone] = useState(false);
     const [logs, setLogs] = useState<string[]>([]);
-    const [steps, setSteps] = useState<ActivityEvent[]>([]);
     const [rollbackTarget, setRollbackTarget] = useState<Deployment | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<Deployment | null>(null);
 
-    const operate = useMutation((repositoryOperationId: number, body: RepositoryOperationInput) =>
-        deploymentApi.operate({ path: { repositoryId: repositoryOperationId }, body }));
+    const operate = useMutation(deploymentRoutes.operate, { path: { repositoryId: id } });
 
     const handleOperate = async (operation: RepositoryOperation) => {
-        if(id === undefined) return;
-
-        const accepted = await operate.run(id, { operation }).then((result) => result, () => null);
+        const accepted = await operate.run({ body: { operation } }).then((result) => result, () => null);
         if(accepted === null) return;
 
         setActiveJobId(String(accepted.jobId));
@@ -158,45 +141,27 @@ const Deployments = () => {
     };
 
     const handleStatusFrame = (frame: DeploymentStatusFrame) => {
-        deploymentsQuery.refresh();
+        deploymentsQuery.reload();
         if(!isDeploymentInProgress(frame.status)) setPipelineDone(true);
     };
 
-    const deploymentChannel = useChannel('/deployment/stream', {
+    useChannel(deploymentGateway, {
         'deployment.statusChanged': handleStatusFrame,
         'deployment.completed': handleStatusFrame,
         'deployment.log': (frame) => setLogs((previous) => [...previous, frame.line].slice(-LOG_LINE_LIMIT))
-    });
+    }, { join: ['subscribe', { repositoryId: id }] });
 
-    useEffect(() => {
-        if(id === undefined) return;
-        if(deploymentChannel.status !== 'open') return;
-        deploymentChannel.send('subscribe', { repositoryId: id });
-    }, [id, deploymentChannel]);
+    // The steps of the job on screen: what happened before the page opened, then each new one as it lands.
+    const stepsTarget = activeJobId !== null && { query: { correlationId: activeJobId } };
+    const stepsQuery = useQuery(activityRoutes.list, stepsTarget);
+    const steps = stepsQuery.data?.items ?? [];
 
-    const stepsQuery = useQuery(
-        (query: { correlationId?: string; minutes?: number }) => activityApi.list({ query }),
-        [activeJobId !== null ? { correlationId: activeJobId } : undefined],
-        { enabled: activeJobId !== null }
-    );
-
-    useEffect(() => {
-        setSteps([]);
-    }, [activeJobId]);
-
-    useEffect(() => {
-        if(stepsQuery.data) setSteps(stepsQuery.data.items);
-    }, [stepsQuery.data]);
-
-    const activityChannel = useChannel('/activity/stream', {
+    useChannel(activityGateway, {
         'activity.created': (event) => {
-            if(event.correlationId === activeJobId) setSteps((previous) => [...previous, event]);
+            if(stepsTarget === false || event.correlationId !== activeJobId) return;
+            setData(activityRoutes.list, stepsTarget, (page) => page && { ...page, items: [...page.items, event] });
         }
-    });
-
-    useEffect(() => {
-        if(activityChannel.status === 'open') activityChannel.send('subscribe', {});
-    }, [activityChannel]);
+    }, { join: ['subscribe', {}] });
 
     const handleDismiss = () => {
         setActiveJobId(null);
@@ -208,24 +173,23 @@ const Deployments = () => {
         }, { replace: true });
     };
 
-    if(id === undefined || repository.loading || deploymentsQuery.loading || repository.error !== undefined || deploymentsQuery.error !== undefined){
-        const failedRepository = id !== undefined && repository.error !== undefined;
+    if(repository.data === null || deploymentsQuery.data === null){
+        const failedRepository = repository.error !== undefined;
 
         return (
             <ListPageShell
                 fill
-                loading={id === undefined || repository.loading || deploymentsQuery.loading}
+                loading={repository.error === undefined && deploymentsQuery.error === undefined}
                 skeleton={<TableSkeleton columns={5} />}
-                error={id === undefined ? undefined : repository.error ?? deploymentsQuery.error}
+                error={repository.error ?? deploymentsQuery.error}
                 errorTitle={failedRepository ? 'Could not load repository' : 'Could not load deployments'}
                 getErrorDescription={copy}
-                onRetry={failedRepository ? repository.reload : deploymentsQuery.refresh}
+                onRetry={failedRepository ? repository.reload : deploymentsQuery.reload}
             />
         );
     }
-    if(repository.data === null) return null;
 
-    const deployments = deploymentsQuery.data ?? [];
+    const deployments = deploymentsQuery.data;
 
     return (
         <div className='flex min-h-0 flex-1 flex-col gap-4'>
@@ -257,13 +221,11 @@ const Deployments = () => {
             <RollbackDeploymentDialog
                 deployment={rollbackTarget}
                 onClose={() => setRollbackTarget(null)}
-                onRolledBack={deploymentsQuery.refresh}
             />
 
             <DeleteDeploymentDialog
                 deployment={deleteTarget}
                 onClose={() => setDeleteTarget(null)}
-                onDeleted={deploymentsQuery.refresh}
             />
         </div>
     );

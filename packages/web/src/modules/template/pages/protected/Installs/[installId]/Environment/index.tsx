@@ -5,31 +5,31 @@ import PageBody from '@/shared/components/layout/PageBody';
 import ErrorState from '@/shared/components/ErrorState';
 import CenterState from '@/shared/components/CenterState';
 import EnvironmentVariablesEditor from '@/shared/components/EnvironmentVariablesEditor';
-import { useQuery } from '@/shared/hooks/api/use-query';
-import { templateInstallApi } from '@/modules/template/api/api';
-import { templateErrorMessages } from '@/modules/template/utils/error-messages';
-import { errorCopy } from '@/shared/utils/error-copy';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { templateInstallRoutes } from '@quantum/contracts/modules/template/routes';
+import { templateCopy as copy } from '@/modules/template/utils/error-messages';
 import type { ServiceEnvironment, TemplateInstall } from '@quantum/contracts/modules/template/domain';
 
-const copy = errorCopy(templateErrorMessages);
 
 const InstallEnvironment = () => {
     const { installId } = useParams<{ installId: string }>();
-    const id = installId !== undefined ? Number(installId) : undefined;
+    const id = Number(installId);
     const install = useOutletContext<TemplateInstall>();
-    const environment = useQuery((templateInstallId: number) => templateInstallApi.environment({ path: { id: templateInstallId } }), [id]);
+    const environment = useQuery(templateInstallRoutes.environment, { path: { id } });
+    const update = useMutation(templateInstallRoutes.updateEnvironment, { path: { id } });
     const overrides = useRef<ServiceEnvironment>(install.environment);
 
-    if(id === undefined || environment.loading){
+    if(environment.loading && environment.data === null){
         return <PageBody><FieldsSkeleton rows={4} /></PageBody>;
     }
 
-    if(environment.error !== undefined || environment.data === null){
+    if(environment.data === null){
         return (
             <CenterState className='flex-1 py-10'>
                 <ErrorState
                     title='Could not load environment variables'
-                    description={copy(environment.error ?? 'TemplateInstall::NotFound')}
+                    description={copy(environment.error ?? new Error('TemplateInstall::NotFound')) ?? ''}
                     onRetry={environment.reload}
                 />
             </CenterState>
@@ -39,7 +39,7 @@ const InstallEnvironment = () => {
     const save = (service: string) => async (variables: Record<string, string>) => {
         const next = { ...overrides.current, [service]: variables };
         overrides.current = next;
-        await templateInstallApi.updateEnvironment({ path: { id }, body: { environment: next } });
+        await update.run({ body: { environment: next } });
     };
 
     return (

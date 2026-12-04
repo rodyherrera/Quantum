@@ -4,21 +4,18 @@ import PageBody from '@/shared/components/layout/PageBody';
 import CenterState from '@/shared/components/CenterState';
 import EmptyState from '@/shared/components/EmptyState';
 import ErrorState from '@/shared/components/ErrorState';
-import { useQuery } from '@/shared/hooks/api/use-query';
-import { useMutation } from '@/shared/hooks/api/use-mutation';
-import { githubApi } from '@/modules/github/api/api';
-import { githubErrorMessages } from '@/modules/github/utils/error-messages';
-import { errorCopy } from '@/shared/utils/error-copy';
-
-const copy = errorCopy(githubErrorMessages);
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { githubRoutes } from '@quantum/contracts/modules/github/routes';
+import { githubCopy as copy } from '@/modules/github/utils/error-messages';
 
 const Authenticate = () => {
-    const account = useQuery(githubApi.account, []);
-    const restart = useMutation(githubApi.oauthStart, {
+    const account = useQuery(githubRoutes.account);
+    const restart = useMutation(githubRoutes.oauthStart, {
         onSuccess: ({ url }) => { window.location.href = url; }
     });
 
-    if(account.loading){
+    if(account.loading && account.data === null){
         return (
             <>
                 <PageBar title='GitHub' />
@@ -36,7 +33,7 @@ const Authenticate = () => {
                 <PageBody variant='narrow'>
                     <ErrorState
                         title='Could not connect to GitHub'
-                        description={copy(account.error)}
+                        description={copy(account.error) ?? ''}
                         onRetry={() => { void restart.run().catch(() => undefined); }}
                     />
                 </PageBody>
