@@ -18,11 +18,15 @@ const inputTypeOf = (type: string): string => {
 
 interface InstallTemplateDialogProps{
     template: Template | null;
+    /* The other ways the same app installs; picking one starts its inputs over. */
+    variants?: Template[];
     onClose: () => void;
 }
 
-const InstallTemplateDialog = ({ template, onClose }: InstallTemplateDialogProps) => {
+const InstallTemplateDialog = ({ template: initial, variants = [], onClose }: InstallTemplateDialogProps) => {
     const navigate = useNavigate();
+    const [variantId, setVariantId] = useState<number | null>(null);
+    const template = variants.find((variant) => variant.id === variantId) ?? initial;
     const projects = useProjects();
     const [chosenProjectId, setProjectId] = useState<number | null>(null);
     const projectId = chosenProjectId ?? pickProject(projects.data ?? [])?.id ?? null;
@@ -65,6 +69,26 @@ const InstallTemplateDialog = ({ template, onClose }: InstallTemplateDialogProps
             title={template === null ? 'Install template' : `Install ${template.name}`}
         >
             <div className='flex flex-col gap-4'>
+                {template?.description && <p className='text-muted'>{template.description}</p>}
+
+                {variants.length > 1 && (
+                    <div className='flex flex-col gap-1.5'>
+                        <Label>Variant</Label>
+                        <EntitySelect
+                            items={variants}
+                            getKey={(variant) => variant.id}
+                            getLabel={(variant) => `${variant.name} · ${Object.keys(variant.spec.services).length} ${Object.keys(variant.spec.services).length === 1 ? 'service' : 'services'}`}
+                            value={template?.id ?? null}
+                            onChange={(key) => {
+                                setVariantId(Number(key));
+                                setInputs({});
+                            }}
+                            ariaLabel='Variant'
+                            isDisabled={install.loading}
+                        />
+                    </div>
+                )}
+
                 <TextField
                     value={name}
                     onChange={setName}
@@ -132,6 +156,12 @@ const InstallTemplateDialog = ({ template, onClose }: InstallTemplateDialogProps
                         <FieldError />
                     </TextField>
                 ))}
+
+                {template?.website && (
+                    <a href={template.website} target='_blank' rel='noreferrer' className='self-start text-muted underline underline-offset-4 hover:text-foreground'>
+                        {template.website.replace(/^https?:\/\//, '').replace(/\/$/, '')}
+                    </a>
+                )}
 
                 {install.error !== undefined && <InlineError>{copy(install.error)}</InlineError>}
 
