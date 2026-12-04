@@ -10,7 +10,7 @@ import DockerImage from '@/modules/docker/models/DockerImage';
 import DockerNetwork from '@/modules/docker/models/DockerNetwork';
 import PortBinding from '@/modules/docker/models/PortBinding';
 import ActivityStepContext from '@/modules/activity/services/ActivityStepContext';
-import { installInputs, installSpec, serviceEnvironment } from '@/modules/template/services/installEnvironment';
+import { installInputs, installSpec, serviceEnvironment, interpolateInputs } from '@/modules/template/services/installEnvironment';
 import { composeToSpec, interpolateCompose } from '@/modules/template/services/composeSpec';
 import { checkoutRepository } from '../build/SourceCheckout';
 import { buildComposeImage, composeImageFingerprint, imageExists, insideSource } from '../build/composeBuild';
@@ -256,8 +256,10 @@ export default class TemplateHandler{
         previous: InstalledService | undefined
     ): Promise<InstalledService>{
         const environment = serviceEnvironment(install, name, spec, inputs);
+        // A command can carry inputs too, a generated password passed as a flag, so it is filled in like the environment.
+        const resolved = { ...spec, command: spec.command === undefined ? undefined : interpolateInputs(spec.command, inputs) };
 
-        const container = await this.#container(install, name, spec, environment, userId, organizationId, image.id, network.id, previous?.containerId ?? null);
+        const container = await this.#container(install, name, resolved, environment, userId, organizationId, image.id, network.id, previous?.containerId ?? null);
 
         const targets = (spec.ports ?? []).map((port) => port.target);
         await PortBinding.delete(targets.length === 0
@@ -273,7 +275,7 @@ export default class TemplateHandler{
         const ops = new ContainerOps(container);
         await ops.destroyContainer();
         await ops.createAndStartContainer({
-            cmd: spec.command !== undefined && spec.command.trim() !== '' ? shellSplit(spec.command) : undefined,
+            cmd: resolved.command !== undefined && resolved.command.trim() !== '' ? shellSplit(resolved.command) : undefined,
             aliases: [name]
         });
 
