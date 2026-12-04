@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import InstallSettings from '@/modules/template/pages/protected/Installs/[installId]/Settings';
-import { templateInstallApi } from '@/modules/template/api/api';
+import { routeFetch } from '@/shared/tests/fetch-stub';
 import { resetStores } from '@/shared/tests/store-reset';
 import { TemplateInstallStatus } from '@quantum/contracts/modules/template/domain';
 import type { Root } from 'react-dom/client';
@@ -30,13 +30,12 @@ const settle = async (rounds = 8) => {
 afterEach(async () => {
     await act(async () => { root?.unmount(); });
     container?.remove();
-    vi.restoreAllMocks();
     resetStores();
 });
 
 describe('stack settings', () => {
     it('shows where the stack comes from and the variables its compose file uses', async () => {
-        vi.spyOn(templateInstallApi, 'variables').mockResolvedValue({ DATABASE_URL: 'postgres://db/learn' });
+        routeFetch({ 'GET /template/install/4/variables': [200, { data: { DATABASE_URL: 'postgres://db/learn' } }] });
 
         container = document.createElement('div');
         document.body.appendChild(container);
@@ -53,7 +52,7 @@ describe('stack settings', () => {
     });
 
     it('masks secret values until you reveal them, and can still generate one', async () => {
-        vi.spyOn(templateInstallApi, 'variables').mockResolvedValue({ DATABASE_URL: 'postgres://db/learn', POSTGRES_PASSWORD: 'Zp7Lq2vX' });
+        routeFetch({ 'GET /template/install/4/variables': [200, { data: { DATABASE_URL: 'postgres://db/learn', POSTGRES_PASSWORD: 'Zp7Lq2vX' } }] });
 
         container = document.createElement('div');
         document.body.appendChild(container);

@@ -1,7 +1,7 @@
-import { templateErrorMessages } from '@/modules/template/utils/error-messages';
-import { errorCopy } from '@/shared/utils/error-copy';
+import { templateCopy } from '@/modules/template/utils/error-messages';
 
-const copy = errorCopy(templateErrorMessages);
+
+const copy = templateCopy;
 
 const COMPOSE_ERROR = /^TemplateInstall::(InvalidCompose|UnsupportedCompose|UnsetVariable|ComposeFileNotFound)(?::(.*))?$/s;
 
@@ -25,7 +25,7 @@ const unsupported = (detail: string): string => {
 
 export const composeErrorMessage = (error: Error): string => {
     const match = COMPOSE_ERROR.exec(error.message);
-    if(match === null || match[2] === undefined) return copy(error);
+    if(match === null || match[2] === undefined) return copy(error) ?? 'Something went wrong';
     if(match[1] === 'UnsetVariable') return `The compose file uses ${match[2]} and it has no value. Set it under Variables.`;
     if(match[1] === 'ComposeFileNotFound') return `The repository has no ${match[2]} on that branch.`;
     return match[1] === 'InvalidCompose' ? invalid(match[2]) : unsupported(match[2]);

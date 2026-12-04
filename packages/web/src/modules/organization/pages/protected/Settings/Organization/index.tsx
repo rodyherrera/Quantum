@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { FieldsSkeleton } from '@/shared/components/skeletons';
 import { useNavigate } from 'react-router-dom';
 import { Button, Chip } from '@heroui/react';
-import typia from 'typia';
+import { useForm } from '@pollium/readable-react/forms/useForm';
 import PageBar from '@/shared/components/layout/PageBar';
 import PageBody from '@/shared/components/layout/PageBody';
 import PageIntro from '@/shared/components/layout/PageIntro';
@@ -13,36 +13,26 @@ import Form from '@/shared/components/forms/Form';
 import Field from '@/shared/components/forms/Field';
 import SaveStatus from '@/shared/components/forms/SaveStatus';
 import RegistrySection from '@/modules/registry/components/RegistrySection';
-import { useForm } from '@/shared/hooks/forms/use-form';
 import { useSavedFlash } from '@/shared/hooks/forms/use-saved-flash';
 import { useTenancy } from '@/modules/organization/hooks/use-tenancy';
-import { organizationApi } from '@/modules/organization/api/api';
-import { tenancyErrorMessages } from '@/modules/organization/utils/error-messages';
+import { organizationRoutes } from '@quantum/contracts/modules/organization/routes';
+import { tenancyCopy as copy } from '@/modules/organization/utils/error-messages';
 import { SETTINGS_TRAIL } from '@/modules/organization/utils/settings-trail';
-import { errorCopy } from '@/shared/utils/error-copy';
 import { formatDate } from '@/shared/utils/format-date';
 import { useTenantStore } from '@/shared/store/tenant';
 import type { Organization } from '@quantum/contracts/modules/organization/domain';
-import type { UpdateOrganizationInput } from '@quantum/contracts/modules/organization/http';
-
-const copy = errorCopy(tenancyErrorMessages);
 
 interface OrganizationFormProps{
     organization: Organization;
-    onSaved: () => void;
 }
 
-const RenameOrganizationForm = ({ organization, onSaved }: OrganizationFormProps) => {
+const RenameOrganizationForm = ({ organization }: OrganizationFormProps) => {
     const [saved, flashSaved] = useSavedFlash();
-    const form = useForm<UpdateOrganizationInput>({
-        validate: typia.createValidate<UpdateOrganizationInput>(),
-        submitErrorMessages: tenancyErrorMessages,
-        initialValues: { name: organization.name },
-        onSubmit: async (values) => {
-            await organizationApi.update({ path: { id: organization.id }, body: values });
-            flashSaved();
-            onSaved();
-        }
+    const form = useForm(organizationRoutes.update, {
+        initial: { name: organization.name },
+        path: { id: organization.id },
+        copy,
+        onDone: flashSaved
     });
 
     return (
@@ -57,12 +47,12 @@ const RenameOrganizationForm = ({ organization, onSaved }: OrganizationFormProps
     );
 };
 
-const General = ({ organization, onSaved }: OrganizationFormProps) => (
+const General = ({ organization }: OrganizationFormProps) => (
     <SettingsSection title='General'>
         <SettingsRow
             title='Name'
             description='How the organization shows up in the switcher.'
-            action={<RenameOrganizationForm key={organization.id} organization={organization} onSaved={onSaved} />}
+            action={<RenameOrganizationForm key={organization.id} organization={organization} />}
         />
         <SettingsRow title='Slug' action={<span className='font-mono text-xs text-muted'>{organization.slug}</span>} />
         <SettingsRow title='Type' action={<Chip size='sm'>{organization.isPersonal ? 'Personal' : 'Team'}</Chip>} />
@@ -82,9 +72,9 @@ const DeleteOrganizationDialog = ({ organization, isOpen, onClose, onRemoved }: 
         isOpen={isOpen}
         title='Delete organization'
         description={`This permanently removes ${organization.name} and everything inside it. This action cannot be undone.`}
+        endpoint={organizationRoutes.remove}
         entityId={organization.id}
-        remove={(organizationId) => organizationApi.remove({ path: { id: organizationId } })}
-        getErrorMessage={copy}
+        copy={copy}
         onClose={() => onClose(false)}
         onRemoved={onRemoved}
     />
@@ -120,7 +110,7 @@ const DangerZone = ({ organization }: { organization: Organization }) => {
 };
 
 const OrganizationSettings = () => {
-    const { current, reload } = useTenancy();
+    const { current } = useTenancy();
 
     return (
         <>
@@ -135,7 +125,7 @@ const OrganizationSettings = () => {
 
                     {current === null ? <FieldsSkeleton rows={3} /> : (
                         <>
-                            <General organization={current} onSaved={reload} />
+                            <General organization={current} />
                             <RegistrySection key={`registries-${current.id}`} organizationId={current.id} />
                             <DangerZone organization={current} />
                         </>

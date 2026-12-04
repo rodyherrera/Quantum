@@ -4,7 +4,7 @@ import CommandPalette from '@/shared/components/CommandPalette';
 import OrganizationSwitcher from '@/modules/organization/components/OrganizationSwitcher';
 import ProjectShortcuts from '@/modules/project/components/ProjectShortcuts';
 import SessionAccount from '@/modules/auth/components/SessionAccount';
-import { useResourceStream } from '@/shared/hooks/api/use-resource-stream';
+import { useResourceStream } from '@/shared/hooks/live/use-resource-stream';
 import { useSidebarStore } from '@/shared/store/sidebar';
 
 const SETTINGS_PATHS = ['/settings', '/account', '/change-password'];

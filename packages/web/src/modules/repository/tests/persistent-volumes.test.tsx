@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import PersistentVolumes from '@/modules/repository/components/PersistentVolumes';
-import { repositoryApi } from '@/modules/repository/api/api';
+import { capturedRequests, routeFetch } from '@/shared/tests/fetch-stub';
+import { resetStores } from '@/shared/tests/store-reset';
 import { BuildStrategy, SourceType } from '@quantum/contracts/modules/repository/domain';
 import type { Root } from 'react-dom/client';
 import type { Repository } from '@quantum/contracts/modules/repository/domain';
@@ -22,7 +23,7 @@ const render = async (volumes: string[]) => {
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    await act(async () => { root?.render(<PersistentVolumes repository={repository(volumes)} onSaved={() => undefined} />); });
+    await act(async () => { root?.render(<PersistentVolumes repository={repository(volumes)} />); });
     for(let i = 0; i < 4; i += 1) await act(async () => undefined);
 };
 
@@ -35,7 +36,8 @@ const button = (label: string): HTMLButtonElement => {
 afterEach(async () => {
     await act(async () => { root?.unmount(); });
     container?.remove();
-    vi.restoreAllMocks();
+    capturedRequests.length = 0;
+    resetStores();
 });
 
 describe('persistent volumes', () => {
@@ -48,7 +50,7 @@ describe('persistent volumes', () => {
     });
 
     it('sends the remaining paths after a removal', async () => {
-        const update = vi.spyOn(repositoryApi, 'update').mockResolvedValue(repository(['/data']) as never);
+        routeFetch({ 'PATCH /repository/3': [200, { data: repository(['/data']) }] });
         await render(['/data', '/var/lib/app/uploads']);
 
         const remove = container?.querySelector('[aria-label="Remove /var/lib/app/uploads"]');
@@ -58,6 +60,8 @@ describe('persistent volumes', () => {
         await act(async () => { button('Save and redeploy').click(); });
         for(let i = 0; i < 4; i += 1) await act(async () => undefined);
 
-        expect(update).toHaveBeenCalledWith({ path: { id: 3 }, body: { volumes: ['/data'] } });
+        const sent = capturedRequests.find((request) => request.method === 'PATCH');
+        expect(sent?.url).toMatch(/\/repository\/3$/);
+        expect(await sent?.json()).toEqual({ volumes: ['/data'] });
     });
 });

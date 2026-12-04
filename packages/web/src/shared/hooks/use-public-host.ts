@@ -1,10 +1,11 @@
-import { useQuery } from '@/shared/hooks/api/use-query';
-import { serverApi } from '@/shared/api/server-api';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { serverRoutes } from '@quantum/contracts/modules/server/routes';
 
 const fallbackHost = (): string => (typeof window === 'undefined' ? 'localhost' : window.location.hostname);
 
+/* The address never changes while the server runs, so every component shares one answer for good. */
 export const usePublicHost = (): string => {
-    const address = useQuery(serverApi.publicAddress, []);
+    const address = useQuery(serverRoutes.publicAddress, {}, { staleMs: Infinity });
     return address.data?.host ?? fallbackHost();
 };
 

@@ -55,7 +55,7 @@ const OrganizationRow = ({ organization }: OrganizationRowProps) => (
 
 const OrganizationSwitcher = () => {
     const collapsed = useSidebarStore((state) => state.collapsed);
-    const { organizations, current, loading, reload } = useTenancy();
+    const { organizations, current, loading } = useTenancy();
     const setOrganizationId = useTenantStore((state) => state.setOrganizationId);
     const { contains } = useFilter({ sensitivity: 'base' });
 
@@ -121,12 +121,7 @@ const OrganizationSwitcher = () => {
             </Popover.Root>
 
             <Modal isOpen={creating} onOpenChange={setCreating} title='Create organization'>
-                <CreateOrganizationForm
-                    onCreated={() => {
-                        reload();
-                        setCreating(false);
-                    }}
-                />
+                <CreateOrganizationForm onCreated={() => setCreating(false)} />
             </Modal>
         </>
     );

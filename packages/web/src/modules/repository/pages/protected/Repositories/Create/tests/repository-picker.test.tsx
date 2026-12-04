@@ -1,9 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import CreateRepository from '@/modules/repository/pages/protected/Repositories/Create';
-import { githubApi } from '@/modules/github/api/api';
+import { routeFetch } from '@/shared/tests/fetch-stub';
+import { resetStores } from '@/shared/tests/store-reset';
 import type { Root } from 'react-dom/client';
 import type { GithubAccount, GithubRepository } from '@quantum/contracts/modules/github/domain';
 
@@ -14,8 +15,7 @@ const repository = (fullName: string, isPrivate = false): GithubRepository => ({
     private: isPrivate,
     defaultBranch: 'main',
     htmlUrl: `https://github.com/${fullName}`,
-    description: null,
-    branches: ['main']
+    description: null
 });
 
 const REPOS = [
@@ -64,13 +64,16 @@ afterEach(async () => {
     container?.remove();
     container = undefined;
     root = undefined;
-    vi.restoreAllMocks();
+    resetStores();
 });
 
 describe('repository picker', () => {
     const stub = () => {
-        vi.spyOn(githubApi, 'account').mockResolvedValue(ACCOUNT as never);
-        vi.spyOn(githubApi, 'repositories').mockResolvedValue(REPOS as never);
+        routeFetch({
+            'GET /github/account': [200, { data: ACCOUNT }],
+            'GET /github/repository': [200, { data: REPOS }],
+            'GET /project/organization/1': [200, { data: [] }]
+        });
     };
 
     it('offers a single text field instead of one row per repository', async () => {

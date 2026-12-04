@@ -3,14 +3,14 @@ import type { ReactNode } from 'react';
 import Modal from '@/shared/components/Modal';
 import Form from '@/shared/components/forms/Form';
 import Field from '@/shared/components/forms/Field';
-import type { FormApi } from '@/shared/contracts/form';
+import type { Form as FormState } from '@pollium/readable-react/forms/useForm';
 
-interface SingleFieldDialogProps<T extends object>{
+interface SingleFieldDialogProps<T extends object, O>{
     isOpen: boolean;
     onOpenChange: (isOpen: boolean) => void;
     title: string;
     description?: string;
-    form: FormApi<T>;
+    form: FormState<T, O>;
     fieldName: keyof T & string;
     fieldLabel: string;
     fieldPlaceholder?: string;
@@ -22,7 +22,7 @@ interface SingleFieldDialogProps<T extends object>{
     onCancel: () => void;
 }
 
-const SingleFieldDialog = <T extends object>({
+const SingleFieldDialog = <T extends object, O>({
     isOpen,
     onOpenChange,
     title,
@@ -37,7 +37,7 @@ const SingleFieldDialog = <T extends object>({
     submitLabel,
     submitDisabled,
     onCancel
-}: SingleFieldDialogProps<T>) => (
+}: SingleFieldDialogProps<T, O>) => (
     <Modal isOpen={isOpen} onOpenChange={onOpenChange} title={title}>
         <Form form={form} className='flex flex-col gap-4'>
             {description !== undefined && <p className='text-[0.875rem] text-muted'>{description}</p>}

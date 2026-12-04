@@ -1,17 +1,24 @@
+import { useMutation } from '@pollium/readable-react/query/useMutation';
 import ConfirmDialog from '@/shared/components/ConfirmDialog';
-import { useMutation } from '@/shared/hooks/api/use-mutation';
+import type { Endpoint } from '@pollium/readable-contracts/routing';
+import type { ErrorCopy } from '@pollium/readable-react/errors/copy';
+import type { Rollback } from '@pollium/readable-react/query/data';
 
 interface DeleteConfirmDialogProps{
     isOpen: boolean;
     title: string;
     description: string;
     confirmLabel?: string;
+    /* A DELETE whose path names the entity as `:id`. */
+    endpoint: Endpoint<never, unknown>;
     entityId: number | null;
-    remove: (id: number) => Promise<unknown>;
-    getErrorMessage: (error: Error | undefined) => string | null;
-    optimistic?: () => () => void;
+    path?: Readonly<Record<string, string | number>>;
+    /* The lists that are not above the entity's path, and so would not refresh on their own. */
+    invalidates?: readonly Pick<Endpoint, 'path'>[];
+    copy: ErrorCopy;
+    optimistic?: () => Rollback | void;
     onClose: () => void;
-    onRemoved: () => void;
+    onRemoved?: () => void;
 }
 
 const DeleteConfirmDialog = ({
@@ -19,38 +26,36 @@ const DeleteConfirmDialog = ({
     title,
     description,
     confirmLabel = 'Delete',
+    endpoint,
     entityId,
-    remove,
-    getErrorMessage,
+    path,
+    invalidates,
+    copy,
     optimistic,
     onClose,
     onRemoved
 }: DeleteConfirmDialogProps) => {
-    const mutation = useMutation((id: number) => remove(id));
+    const mutation = useMutation(endpoint, { invalidates, optimistic: () => optimistic?.() });
 
     const handleConfirm = async () => {
         if(entityId === null) return;
 
-        const rollback = optimistic?.();
-        const removed = await mutation.run(entityId).then(() => true, () => false);
-        if(!removed){
-            rollback?.();
-            return;
-        }
+        const removed = await mutation.run({ path: { ...path, id: entityId } }).then(() => true, () => false);
+        if(!removed) return;
 
         onClose();
-        onRemoved();
+        onRemoved?.();
     };
 
     return (
         <ConfirmDialog
             isOpen={isOpen}
-            onOpenChange={(isOpen) => { if(!isOpen) onClose(); }}
+            onOpenChange={(isOpen) => { if(!isOpen){ mutation.reset(); onClose(); } }}
             title={title}
             description={description}
             confirmLabel={confirmLabel}
             isPending={mutation.loading}
-            error={getErrorMessage(mutation.error)}
+            error={copy(mutation.error)}
             onConfirm={() => { void handleConfirm(); }}
         />
     );

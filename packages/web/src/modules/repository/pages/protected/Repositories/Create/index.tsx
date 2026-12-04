@@ -6,23 +6,21 @@ import PageBar from '@/shared/components/layout/PageBar';
 import PageBody from '@/shared/components/layout/PageBody';
 import PageIntro from '@/shared/components/layout/PageIntro';
 import ErrorState from '@/shared/components/ErrorState';
-import EmptyState from '@/shared/components/EmptyState';
 import SettingsSection, { SettingsBlock } from '@/shared/components/SettingsSection';
 import Form from '@/shared/components/forms/Form';
 import Field from '@/shared/components/forms/Field';
 import EntitySelect from '@/shared/components/EntitySelect';
-import ConnectGithubButton from '@/modules/github/components/ConnectGithubButton';
+import ConnectGithubPrompt from '@/modules/github/components/ConnectGithubPrompt';
 import RepositoryPicker from '@/modules/github/components/RepositoryPicker';
-import { useForm } from '@/shared/hooks/forms/use-form';
-import { useQuery } from '@/shared/hooks/api/use-query';
-import { useResource } from '@/shared/hooks/api/use-resource';
-import { githubApi } from '@/modules/github/api/api';
-import { repositoryApi } from '@/modules/repository/api/api';
-import { projectRoutes } from '@quantum/contracts/modules/project/routes';
-import { useCurrentOrganizationId } from '@/modules/organization/hooks/use-current-organization-id';
-import { githubErrorMessages } from '@/modules/github/utils/error-messages';
-import { repositoryErrorMessages } from '@/modules/repository/utils/error-messages';
-import { errorCopy } from '@/shared/utils/error-copy';
+import { useForm } from '@pollium/readable-react/forms/useForm';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
+import { githubRoutes } from '@quantum/contracts/modules/github/routes';
+import { repositoryRoutes } from '@quantum/contracts/modules/repository/routes';
+import { useProjects } from '@/modules/project/hooks/use-projects';
+import { useGithubRepositories } from '@/modules/github/hooks/use-github-repositories';
+import { githubCopy } from '@/modules/github/utils/error-messages';
+import { repositoryCopy } from '@/modules/repository/utils/error-messages';
 import {
     CREATE_REPOSITORY_INITIAL_VALUES,
     FRAMEWORK_OPTIONS,
@@ -30,18 +28,14 @@ import {
     toCreateRepositoryInput,
     validateCreateRepositoryForm
 } from '@/modules/repository/utils/create-repository-form';
-import type { IValidation } from 'typia';
-import type { FieldBinding } from '@/shared/contracts/form';
+import type { FieldBinding } from '@pollium/readable-react/forms/useForm';
 import type { CreateRepositoryFormValues } from '@/modules/repository/utils/create-repository-form';
 import type { GithubAccount, GithubRepository, RepositoryDetection } from '@quantum/contracts/modules/github/domain';
 import type { Project } from '@quantum/contracts/modules/project/domain';
 
-const githubCopy = errorCopy(githubErrorMessages);
-const repositoryCopy = errorCopy(repositoryErrorMessages);
-
 const TRAIL = [{ label: 'Applications', to: '/applications' }];
 
-const branchOptions = (repository: GithubRepository) => repository.branches.map((branch) => ({ value: branch, label: branch }));
+const branchOptions = (branches: readonly string[]) => branches.map((branch) => ({ value: branch, label: branch }));
 
 const FRAMEWORK_CHOICES = FRAMEWORK_OPTIONS.map((framework) => ({ value: framework, label: framework }));
 
@@ -63,20 +57,6 @@ const initialValuesFor = (
     port: detection?.port !== undefined ? String(detection.port) : ''
 });
 
-const validateFormValues = (input: unknown): IValidation<CreateRepositoryFormValues> => {
-    const result = validateCreateRepositoryForm(input);
-    if(!result.success) return result;
-    return { success: true, data: input as CreateRepositoryFormValues };
-};
-
-const ConnectGithubPrompt = () => (
-    <EmptyState
-        title='Connect GitHub'
-        description='Connect your GitHub account to import and deploy a repository.'
-    >
-        <ConnectGithubButton />
-    </EmptyState>
-);
 
 interface OptionSelectProps{
     binding: FieldBinding<unknown>;
@@ -129,22 +109,22 @@ const SelectedRepository = ({ repository, onBack }: SelectedRepositoryProps) => 
 
 interface RepositoryConfigFieldsProps{
     repository: GithubRepository;
+    branches: readonly string[];
     detection: RepositoryDetection | null;
     projects: Project[];
     onBack: () => void;
 }
 
-const RepositoryConfigFields = ({ repository, detection, projects, onBack }: RepositoryConfigFieldsProps) => {
+const RepositoryConfigFields = ({ repository, branches, detection, projects, onBack }: RepositoryConfigFieldsProps) => {
     const navigate = useNavigate();
 
-    const form = useForm<CreateRepositoryFormValues>({
-        validate: validateFormValues,
-        submitErrorMessages: repositoryErrorMessages,
-        initialValues: initialValuesFor(repository, detection),
-        onSubmit: async (values) => {
-            const created = await repositoryApi.create({ body: toCreateRepositoryInput(values) });
-            navigate(`/repositories/${created.id}/deployments`);
-        }
+    const create = useMutation(repositoryRoutes.create);
+    const form = useForm({
+        initial: initialValuesFor(repository, detection),
+        validate: validateCreateRepositoryForm,
+        copy: repositoryCopy,
+        submit: (values) => create.run({ body: toCreateRepositoryInput(values) }),
+        onDone: (created) => navigate(`/repositories/${created.id}/deployments`)
     });
 
     return (
@@ -158,7 +138,7 @@ const RepositoryConfigFields = ({ repository, detection, projects, onBack }: Rep
                             <Field form={form} name='alias' label='Alias' placeholder='my-repository' />
 
                             <Field form={form} name='branch'>
-                                {(binding) => <OptionSelect binding={binding} label='Branch' options={branchOptions(repository)} />}
+                                {(binding) => <OptionSelect binding={binding} label='Branch' options={branchOptions(branches)} />}
                             </Field>
                         </div>
 
@@ -226,23 +206,22 @@ interface RepositoryConfigFormProps{
 }
 
 const RepositoryConfigForm = ({ repository, onBack }: RepositoryConfigFormProps) => {
-    const organizationId = useCurrentOrganizationId();
-    const projects = useResource(projectRoutes, {
-        list: 'listByOrganization',
-        request: organizationId === null ? null : { path: { orgId: organizationId } }
-    });
-    const detection = useQuery((owner: string, repo: string) => githubApi.detect({ path: { owner, repo } }), [repository.owner, repository.name]);
+    const projects = useProjects();
+    const path = { owner: repository.owner, repo: repository.name };
+    // Read only for the repository picked, beside its detection: listing them for every repository was a call each.
+    const detection = useQuery(githubRoutes.detect, { path });
+    const branches = useQuery(githubRoutes.branches, { path });
 
-    if(projects.loading || detection.loading){
+    if((projects.loading && projects.data === null) || (detection.loading && detection.data === null && detection.error === undefined)){
         return <FieldsSkeleton rows={4} />;
     }
 
-    if(projects.error !== undefined){
+    if(projects.error !== undefined && projects.data === null){
         return (
             <ErrorState
                 title='Could not load projects'
-                description={repositoryCopy(projects.error)}
-                onRetry={projects.refresh}
+                description={repositoryCopy(projects.error) ?? ''}
+                onRetry={projects.reload}
             />
         );
     }
@@ -251,6 +230,7 @@ const RepositoryConfigForm = ({ repository, onBack }: RepositoryConfigFormProps)
         <RepositoryConfigFields
             key={repository.fullName}
             repository={repository}
+            branches={branches.data ?? [repository.defaultBranch]}
             detection={detection.data}
             projects={projects.data ?? []}
             onBack={onBack}
@@ -258,37 +238,27 @@ const RepositoryConfigForm = ({ repository, onBack }: RepositoryConfigFormProps)
     );
 };
 
-interface RepositoryCreateFlowProps{
-    account: GithubAccount | null;
-}
-
-const RepositoryCreateFlow = ({ account }: RepositoryCreateFlowProps) => {
-    const repositories = useQuery(githubApi.repositories);
+const CreateRepository = () => {
+    const { account, repositories, loading, connected } = useGithubRepositories();
     const [selected, setSelected] = useState<GithubRepository | null>(null);
 
-    if(repositories.loading){
-        return <FieldsSkeleton rows={1} />;
-    }
+    const flow = (account: GithubAccount | null) => {
+        if(repositories.error !== undefined && repositories.data === null){
+            return (
+                <ErrorState
+                    title='Could not load GitHub repositories'
+                    description={githubCopy(repositories.error) ?? ''}
+                    onRetry={repositories.reload}
+                />
+            );
+        }
 
-    if(repositories.error !== undefined){
-        return (
-            <ErrorState
-                title='Could not load GitHub repositories'
-                description={githubCopy(repositories.error)}
-                onRetry={repositories.reload}
-            />
-        );
-    }
+        if(selected === null){
+            return <RepositoryPicker repositories={repositories.data ?? []} account={account} onSelect={setSelected} />;
+        }
 
-    if(selected === null){
-        return <RepositoryPicker repositories={repositories.data ?? []} account={account} onSelect={setSelected} />;
-    }
-
-    return <RepositoryConfigForm repository={selected} onBack={() => setSelected(null)} />;
-};
-
-const CreateRepository = () => {
-    const account = useQuery(githubApi.account);
+        return <RepositoryConfigForm repository={selected} onBack={() => setSelected(null)} />;
+    };
 
     return (
         <>
@@ -301,13 +271,11 @@ const CreateRepository = () => {
                 />
 
                 <div className='mt-8'>
-                    {account.loading ? (
+                    {loading ? (
                         <FieldsSkeleton rows={1} />
-                    ) : account.error !== undefined ? (
-                        <ConnectGithubPrompt />
-                    ) : (
-                        <RepositoryCreateFlow account={account.data} />
-                    )}
+                    ) : !connected ? (
+                        <ConnectGithubPrompt description='Connect your GitHub account to import and deploy a repository.' />
+                    ) : flow(account.data)}
                 </div>
             </PageBody>
         </>

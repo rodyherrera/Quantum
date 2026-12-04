@@ -10,9 +10,9 @@ import StatBand from '@/shared/components/StatBand';
 import BoardSection from '@/shared/components/board/BoardSection';
 import BoardSplit from '@/shared/components/board/BoardSplit';
 import MeterList from '@/shared/components/board/MeterList';
-import { useQuery } from '@/shared/hooks/api/use-query';
-import { dockerApi } from '@/modules/docker/api/api';
-import { serverApi } from '@/shared/api/server-api';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { dockerRoutes } from '@quantum/contracts/modules/docker/routes';
+import { serverRoutes } from '@quantum/contracts/modules/server/routes';
 import { formatBytes } from '@/shared/utils/format-bytes';
 import { rate, share } from '@/shared/utils/format-metrics';
 import type { NetworkUsageStat, ResourceUsageStat } from '@quantum/contracts/modules/docker/domain';
@@ -75,7 +75,7 @@ const ProjectsTable = ({ usage }: { usage: ProjectUsage[] }) => (
 );
 
 const ServerHealth = () => {
-    const health = useQuery(serverApi.health, []);
+    const health = useQuery(serverRoutes.health);
     const data = health.data;
     if(data === null) return null;
 
@@ -96,8 +96,8 @@ const ServerHealth = () => {
 
 const Usage = () => {
     const [minutes, setMinutes] = useState(60);
-    const network = useQuery((query: { minutes?: number }) => dockerApi.networkUsage({ query }), [{ minutes }]);
-    const resources = useQuery((query: { minutes?: number }) => dockerApi.resourceUsage({ query }), [{ minutes }]);
+    const network = useQuery(dockerRoutes.networkUsage, { query: { minutes } });
+    const resources = useQuery(dockerRoutes.resourceUsage, { query: { minutes } });
 
     const retry = () => { network.reload(); resources.reload(); };
     const describe = () => 'Something went wrong loading usage data. Please try again.';
@@ -109,7 +109,7 @@ const Usage = () => {
         />
     );
 
-    if(network.loading || resources.loading){
+    if((network.loading && network.data === null) || (resources.loading && resources.data === null)){
         return <PageSkeleton actions={1}><BoardSkeleton stats={4} /></PageSkeleton>;
     }
 

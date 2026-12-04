@@ -1,12 +1,10 @@
 import { Button } from '@heroui/react';
-import typia from 'typia';
+import { useForm } from '@pollium/readable-react/forms/useForm';
 import Form from '@/shared/components/forms/Form';
 import Field from '@/shared/components/forms/Field';
-import { useForm } from '@/shared/hooks/forms/use-form';
-import { organizationApi } from '@/modules/organization/api/api';
-import { tenancyErrorMessages } from '@/modules/organization/utils/error-messages';
+import { organizationRoutes } from '@quantum/contracts/modules/organization/routes';
+import { tenancyCopy } from '@/modules/organization/utils/error-messages';
 import { useTenantStore } from '@/shared/store/tenant';
-import type { CreateOrganizationInput } from '@quantum/contracts/modules/organization/http';
 
 interface CreateOrganizationFormProps{
     onCreated: () => void;
@@ -15,12 +13,10 @@ interface CreateOrganizationFormProps{
 const CreateOrganizationForm = ({ onCreated }: CreateOrganizationFormProps) => {
     const setOrganizationId = useTenantStore((state) => state.setOrganizationId);
 
-    const form = useForm<CreateOrganizationInput>({
-        validate: typia.createValidate<CreateOrganizationInput>(),
-        submitErrorMessages: tenancyErrorMessages,
-        initialValues: { name: '' },
-        onSubmit: async (values) => {
-            const organization = await organizationApi.create({ body: values });
+    const form = useForm(organizationRoutes.create, {
+        initial: { name: '' },
+        copy: tenancyCopy,
+        onDone: (organization) => {
             setOrganizationId(organization.id);
             onCreated();
         }

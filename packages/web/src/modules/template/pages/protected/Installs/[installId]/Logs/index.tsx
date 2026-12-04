@@ -3,6 +3,7 @@ import PageBody from '@/shared/components/layout/PageBody';
 import EmptyState from '@/shared/components/EmptyState';
 import CenterState from '@/shared/components/CenterState';
 import LogsTerminal from '@/shared/components/terminal/LogsTerminal';
+import { templateLogsGateway } from '@quantum/contracts/modules/template/gateway';
 import ServicePicker from '@/modules/template/components/ServicePicker';
 import type { TemplateInstall } from '@quantum/contracts/modules/template/domain';
 
@@ -30,7 +31,7 @@ const InstallLogs = () => {
         <PageBody fill>
             <LogsTerminal
                 key={service}
-                channelPath={`/template/install/${installId}/logs`}
+                gateway={templateLogsGateway(Number(installId))}
                 subscribePayload={{ service }}
                 actions={<ServicePicker services={install.services} value={service} onChange={(name) => setParams({ service: name })} />}
                 description={`Output of the ${service} container.`}

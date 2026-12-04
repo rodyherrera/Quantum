@@ -1,50 +1,47 @@
 import { useEffect, useState } from 'react';
 import typia from 'typia';
-import { useForm } from '@/shared/hooks/forms/use-form';
-import { authApi } from '@/modules/auth/api/api';
-import { authErrorMessages, signUpErrorFields } from '@/modules/auth/utils/error-messages';
-import { useSessionStore } from '@/shared/store/session';
+import { useForm } from '@pollium/readable-react/forms/useForm';
+import { call } from '@pollium/readable-react/http/call';
+import { session } from '@pollium/readable-react/session/session';
+import { authRoutes } from '@quantum/contracts/modules/auth/routes';
+import { authCopy, signUpErrorFields } from '@/modules/auth/utils/error-messages';
+import type { Form, Validator } from '@pollium/readable-react/forms/useForm';
 import type { CheckEmailInput, SignInInput, SignUpInput } from '@quantum/contracts/modules/auth/http';
-import type { FormApi, Validator } from '@/shared/contracts/form';
 
 export type IdentifierStep = 'email' | 'password' | 'signup';
 
 const validators: Record<IdentifierStep, Validator<SignUpInput>> = {
-    email: typia.createValidate<CheckEmailInput>() as unknown as Validator<SignUpInput>,
-    password: typia.createValidate<SignInInput>() as unknown as Validator<SignUpInput>,
+    email: typia.createValidate<CheckEmailInput>(),
+    password: typia.createValidate<SignInInput>(),
     signup: typia.createValidate<SignUpInput>()
 };
 
 export interface IdentifierFlow{
     step: IdentifierStep;
-    form: FormApi<SignUpInput>;
+    form: Form<SignUpInput, void>;
     back: () => void;
 }
 
+/* One form for three steps: the email decides whether the next one signs in or signs up. */
 export const useIdentifierFlow = (): IdentifierFlow => {
     const [step, setStep] = useState<IdentifierStep>('email');
-    const setToken = useSessionStore((state) => state.setToken);
 
-    const form = useForm<SignUpInput>({
+    const form = useForm<SignUpInput, void>({
+        initial: { username: '', fullname: '', email: '', password: '', passwordConfirm: '' },
         validate: validators[step],
-        submitErrorMessages: authErrorMessages,
-        submitErrorFields: signUpErrorFields,
-        initialValues: { username: '', fullname: '', email: '', password: '', passwordConfirm: '' },
-        onSubmit: async (values) => {
+        copy: authCopy,
+        fieldOf: signUpErrorFields,
+        submit: async (values) => {
             if(step === 'email'){
-                const { exists } = await authApi.checkEmail({ query: { email: values.email } });
+                const { exists } = await call(authRoutes.checkEmail, { query: { email: values.email } });
                 setStep(exists ? 'password' : 'signup');
                 return;
             }
 
-            if(step === 'password'){
-                const session = await authApi.signIn({ body: { email: values.email, password: values.password } });
-                setToken(session.token);
-                return;
-            }
-
-            const session = await authApi.signUp({ body: values });
-            setToken(session.token);
+            const started = step === 'password'
+                ? await call(authRoutes.signIn, { body: { email: values.email, password: values.password } })
+                : await call(authRoutes.signUp, { body: values });
+            session.start(started.token);
         }
     });
 

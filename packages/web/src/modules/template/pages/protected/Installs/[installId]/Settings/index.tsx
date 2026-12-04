@@ -9,16 +9,14 @@ import SaveStatus from '@/shared/components/forms/SaveStatus';
 import EnvironmentVariablesEditor from '@/shared/components/EnvironmentVariablesEditor';
 import Panel from '@/modules/template/components/Panel';
 import { FieldsSkeleton } from '@/shared/components/skeletons';
-import { useQuery } from '@/shared/hooks/api/use-query';
+import { useQuery } from '@pollium/readable-react/query/useQuery';
+import { useMutation } from '@pollium/readable-react/query/useMutation';
 import { useAutosave } from '@/shared/hooks/forms/use-autosave';
-import { templateInstallApi } from '@/modules/template/api/api';
+import { templateInstallRoutes } from '@quantum/contracts/modules/template/routes';
 import { DEPLOY_TRIGGERS, deployTriggerLabel } from '@/modules/template/utils/deploy-trigger';
-import { templateErrorMessages } from '@/modules/template/utils/error-messages';
-import { errorCopy } from '@/shared/utils/error-copy';
+import { templateCopy as copy } from '@/modules/template/utils/error-messages';
 import type { StackDeployTrigger, StackSource, TemplateInstall } from '@quantum/contracts/modules/template/domain';
 import type { UpdateStackSourceInput } from '@quantum/contracts/modules/template/http';
-
-const copy = errorCopy(templateErrorMessages);
 
 const CONTROL = 'w-64 max-w-full';
 
@@ -29,11 +27,12 @@ interface SourceSectionProps{
 
 const SourceSection = ({ installId, source }: SourceSectionProps) => {
     const [form, setForm] = useState<UpdateStackSourceInput>({ branch: source.branch, composePath: source.composePath, deployOn: source.deployOn });
+    const update = useMutation(templateInstallRoutes.updateSource, { path: { id: installId } });
     const saver = useAutosave<UpdateStackSourceInput>({
         value: form,
         canSave: (value) => value.branch.trim() !== '' && value.composePath.trim() !== '',
         save: async (value) => {
-            await templateInstallApi.updateSource({ path: { id: installId }, body: value });
+            await update.run({ body: value });
         }
     });
 
@@ -107,27 +106,28 @@ const SourceSection = ({ installId, source }: SourceSectionProps) => {
 
 const InstallSettings = () => {
     const { installId } = useParams<{ installId: string }>();
-    const id = installId !== undefined ? Number(installId) : undefined;
+    const id = Number(installId);
     const install = useOutletContext<TemplateInstall>();
-    const variables = useQuery((templateInstallId: number) => templateInstallApi.variables({ path: { id: templateInstallId } }), [id]);
+    const variables = useQuery(templateInstallRoutes.variables, { path: { id } });
+    const updateVariables = useMutation(templateInstallRoutes.updateVariables, { path: { id } });
 
-    if(id === undefined || install.compose === null) return null;
+    if(install.compose === null) return null;
 
     return (
         <PageBody className='flex max-w-[52rem] flex-col gap-6'>
             {install.source !== null && <SourceSection installId={id} source={install.source} />}
 
-            {variables.loading && <FieldsSkeleton rows={2} />}
+            {variables.data === null && variables.error === undefined && <FieldsSkeleton rows={2} />}
 
-            {variables.error !== undefined && (
-                <ErrorState title='Could not load the variables' description={copy(variables.error)} onRetry={variables.reload} />
+            {variables.data === null && variables.error !== undefined && (
+                <ErrorState title='Could not load the variables' description={copy(variables.error) ?? ''} onRetry={variables.reload} />
             )}
 
-            {!variables.loading && variables.error === undefined && (
+            {variables.data !== null && (
                 <EnvironmentVariablesEditor
                     title='Variables'
-                    variables={variables.data ?? {}}
-                    save={(next) => templateInstallApi.updateVariables({ path: { id }, body: { variables: next } })}
+                    variables={variables.data}
+                    save={(next) => updateVariables.run({ body: { variables: next } })}
                     getErrorMessage={copy}
                     description='Values for the ${VAR} placeholders in the compose file. Saved automatically, applied on the next deploy.'
                     emptyDescription='The compose file uses no ${VAR} placeholders yet, or none needs a value.'
