@@ -1,5 +1,6 @@
 import { useParams } from 'react-router-dom';
 import ShellTerminal from '@/shared/components/terminal/ShellTerminal';
+import RepositoryBar from '@/modules/repository/components/RepositoryBar';
 import { repositoryTerminalGateway } from '@quantum/contracts/modules/repository/gateway';
 
 const Shell = () => {
@@ -7,10 +8,10 @@ const Shell = () => {
     if(!repositoryId) return null;
 
     return (
-        <ShellTerminal
-            gateway={repositoryTerminalGateway(Number(repositoryId))}
-            description={`Interactive terminal session for repository #${repositoryId}.`}
-        />
+        <>
+            <RepositoryBar title='Shell' />
+            <ShellTerminal gateway={repositoryTerminalGateway(Number(repositoryId))} flush />
+        </>
     );
 };
 

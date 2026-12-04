@@ -154,3 +154,62 @@ describe('metric containers', () => {
         expect(windowed.data()).toHaveLength(2);
     });
 });
+
+describe('metric series of a repository', () => {
+    const seedRepository = async (organizationId: number, userId: number, projectId: number): Promise<Repository> => {
+        sequence += 1;
+        return Repository.create({
+            name: `shop-${sequence}`, alias: `shop-${sequence}`, url: 'https://github.test/shop', userId, organizationId, projectId
+        }).save();
+    };
+
+    it('cuts the window into slices with rates for the network', async () => {
+        const { user, org, project } = await seed.orgContext();
+        const repository = await seedRepository(org.id, user.id, project.id);
+        const container = await seedContainer(org.id, user.id, { repositoryId: repository.id, isRepositoryContainer: true });
+        const now = Date.now();
+        await seedMetric({ organizationId: org.id, containerId: container.id, repositoryId: repository.id, ts: new Date(now - 50_000), cpuPercent: 10, netRx: 1_000, netTx: 0 });
+        await seedMetric({ organizationId: org.id, containerId: container.id, repositoryId: repository.id, ts: new Date(now - 20_000), cpuPercent: 30, netRx: 4_000, netTx: 600 });
+        await seedMetric({ organizationId: org.id, containerId: container.id, repositoryId: repository.id, ts: new Date(now - 2 * 60 * 60_000), cpuPercent: 99 });
+
+        const res = await request(ctx.app, metricRoutes.byRepository, { as: user.id, params: { id: repository.id }, query: { minutes: 1, points: 2 } });
+
+        expect(res.status).toBe(200);
+        const series = res.data();
+        expect(series.received).toBe(3_000);
+        expect(series.sent).toBe(600);
+        expect(series.points).toHaveLength(2);
+        expect(series.points[0]!.cpuPercent).toBe(10);
+        expect(series.points[1]!.cpuPercent).toBe(30);
+        expect(series.points[1]!.rxRate).toBeCloseTo(3_000 / 30);
+    });
+
+    it('answers an empty series for a repository that never ran', async () => {
+        const { user, org, project } = await seed.orgContext();
+        const repository = await seedRepository(org.id, user.id, project.id);
+
+        const res = await request(ctx.app, metricRoutes.byRepository, { as: user.id, params: { id: repository.id } });
+
+        expect(res.status).toBe(200);
+        expect(res.data()).toEqual({ points: [], received: 0, sent: 0 });
+    });
+
+    it('rejects a window longer than a day', async () => {
+        const { user, org, project } = await seed.orgContext();
+        const repository = await seedRepository(org.id, user.id, project.id);
+
+        const res = await request(ctx.app, metricRoutes.byRepository, { as: user.id, params: { id: repository.id }, query: { minutes: 1441 } });
+
+        expect(res.status).toBe(400);
+    });
+
+    it('forbids the series of a repository in a foreign organization', async () => {
+        const owner = await seed.orgContext();
+        const outsider = await seed.orgContext();
+        const repository = await seedRepository(owner.org.id, owner.user.id, owner.project.id);
+
+        const res = await request(ctx.app, metricRoutes.byRepository, { as: outsider.user.id, params: { id: repository.id } });
+
+        expectError(res, 403, 'Repository::Forbidden');
+    });
+});

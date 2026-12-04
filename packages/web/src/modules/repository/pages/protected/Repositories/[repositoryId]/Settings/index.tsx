@@ -7,7 +7,10 @@ import { useForm } from '@pollium/readable-react/forms/useForm';
 import { useMutation } from '@pollium/readable-react/query/useMutation';
 import { useQuery } from '@pollium/readable-react/query/useQuery';
 import ErrorState from '@/shared/components/ErrorState';
-import SettingsSection, { SettingsBlock } from '@/shared/components/SettingsSection';
+import SettingsSection from '@/shared/components/SettingsSection';
+import SettingsDisclosure from '@/shared/components/SettingsDisclosure';
+import PageBody from '@/shared/components/layout/PageBody';
+import RepositoryBar from '@/modules/repository/components/RepositoryBar';
 import SettingsRow from '@/shared/components/SettingsRow';
 import Segmented from '@/shared/components/layout/Segmented';
 import DeleteRepositoryDialog from '@/modules/repository/components/DeleteRepositoryDialog';
@@ -27,6 +30,7 @@ import type { UpdateRepositoryInput } from '@quantum/contracts/modules/repositor
 const BUILD_STRATEGY_OPTIONS = BUILD_STRATEGIES.map((strategy) => ({ value: strategy, label: BUILD_STRATEGY_LABELS[strategy] }));
 
 interface RepositorySettingsFormValues{
+    name: string;
     alias: string;
     branch: string;
     buildCommand: string;
@@ -45,6 +49,7 @@ interface RepositorySettingsFormValues{
 }
 
 const toRepositorySettingsFormValues = (repository: Repository): RepositorySettingsFormValues => ({
+    name: repository.name,
     alias: repository.alias,
     branch: repository.branch,
     buildCommand: repository.buildCommand,
@@ -68,6 +73,7 @@ const optional = (value: string): string | undefined => {
 };
 
 const toUpdateRepositoryInput = (values: RepositorySettingsFormValues): UpdateRepositoryInput => {
+    const name = optional(values.name);
     const alias = optional(values.alias);
     const branch = optional(values.branch);
     const buildCommand = optional(values.buildCommand);
@@ -83,6 +89,7 @@ const toUpdateRepositoryInput = (values: RepositorySettingsFormValues): UpdateRe
     const image = optional(values.image);
 
     return {
+        ...(name !== undefined ? { name } : {}),
         ...(alias !== undefined ? { alias } : {}),
         ...(branch !== undefined ? { branch } : {}),
         ...(buildCommand !== undefined ? { buildCommand } : {}),
@@ -111,87 +118,122 @@ interface RepositorySettingsFormProps{
     repository: Repository;
 }
 
+const CONTROL = 'w-full sm:w-60';
+const WIDE_CONTROL = 'w-full sm:w-[22rem]';
+
+const summaryOf = (...parts: string[]): string => parts.map((part) => part.trim()).filter((part) => part !== '').join(' · ') || 'Detected on deploy';
+
+/*
+ * The repository's settings in Linear's manner: a card per section, one row per setting with what
+ * it is on the left and its control on the right. Commands and directories fold behind one line
+ * each. Nothing is sent until Save, since a change to how it builds redeploys the app.
+ */
 const RepositorySettingsForm = ({ repository }: RepositorySettingsFormProps) => {
     const [saved, flashSaved] = useSavedFlash();
-    const update = useMutation(repositoryRoutes.update, { path: { id: repository.id }, invalidates: [repositoryRoutes.mine] });
+    const [baseline, setBaseline] = useState(() => toRepositorySettingsFormValues(repository));
+    const update = useMutation(repositoryRoutes.update, { path: { id: repository.id }, invalidates: [repositoryRoutes.mine, repositoryRoutes.get] });
     const form = useForm({
-        initial: toRepositorySettingsFormValues(repository),
+        initial: baseline,
         validate: validateRepositorySettingsForm,
         copy,
         submit: (values) => update.run({ body: toUpdateRepositoryInput(values) }),
-        onDone: flashSaved
+        onDone: (_, values) => {
+            setBaseline(values);
+            flashSaved();
+        }
     });
+    const { values, errors } = form;
+    const dirty = JSON.stringify(values) !== JSON.stringify(baseline);
 
     return (
-        <Form form={form} className='flex flex-col gap-7'>
-            <SettingsSection title='General' description='How this repository is named and which branch is deployed.'>
-                <SettingsBlock>
-                    <div className='grid gap-4 sm:grid-cols-2'>
-                        <Field form={form} name='alias' label='Alias' placeholder='my-repository' />
-                        <Field form={form} name='branch' label='Branch' placeholder='main' />
-                    </div>
-                </SettingsBlock>
+        <Form form={form} className='flex flex-col gap-8'>
+            <SettingsSection title='General'>
+                <SettingsRow title='Name' description='How it reads across Quantum.' actionClassName={CONTROL} action={<Field form={form} name='name' ariaLabel='Name' placeholder={repository.alias} />} />
+                <SettingsRow title='Alias' description='Its internal address on the network, and in the logs.' actionClassName={CONTROL} action={<Field form={form} name='alias' ariaLabel='Alias' placeholder='my-repository' />} />
+                <SettingsRow title='Branch' description='Every push to it deploys.' actionClassName={CONTROL} action={<Field form={form} name='branch' mono ariaLabel='Branch' placeholder='main' />} />
             </SettingsSection>
 
-            <SettingsSection title='Build' description='The runtime it runs on and the commands that build and start it.'>
-                <SettingsBlock>
-                    <div className='grid gap-4 sm:grid-cols-2'>
-                        <Field form={form} name='framework' label='Framework' placeholder='Next.js' />
-                        <Field form={form} name='runtime' label='Runtime' placeholder='node' />
-                        <Field form={form} name='runtimeVersion' label='Runtime version' placeholder='20' />
-                        <Field form={form} name='port' label='Port' type='number' placeholder='3000' />
-                    </div>
-
-                    <div className='grid gap-4 sm:grid-cols-3'>
-                        <Field form={form} name='installCommand' label='Install command' placeholder='npm install' />
-                        <Field form={form} name='buildCommand' label='Build command' placeholder='npm run build' />
-                        <Field form={form} name='startCommand' label='Start command' placeholder='npm start' />
-                    </div>
-
-                    <div className='grid gap-4 sm:grid-cols-2'>
-                        <Field form={form} name='rootDirectory' label='Root directory' placeholder='/' />
-                        <Field form={form} name='outputDirectory' label='Output directory' placeholder='dist' />
-                    </div>
-                </SettingsBlock>
-            </SettingsSection>
-
-            <SettingsSection title='Build strategy' description='Let Quantum detect the build, or point it at a Dockerfile or a prebuilt image.'>
-                <SettingsBlock>
-                    <Field form={form} name='buildStrategy'>
-                        {(binding) => (
-                            <Segmented
-                                label='Build strategy'
-                                options={BUILD_STRATEGY_OPTIONS}
-                                value={binding.value as BuildStrategy}
-                                isDisabled={form.submitting}
-                                onChange={binding.onChange}
-                            />
-                        )}
-                    </Field>
-
-                    {form.values.buildStrategy === BuildStrategy.Dockerfile && (
-                        <Field form={form} name='dockerfilePath' label='Dockerfile path' placeholder='Dockerfile' />
+            <SettingsSection title='Build'>
+                <SettingsRow
+                    title='Strategy'
+                    description='Let Quantum detect the build, or point it at a Dockerfile or a prebuilt image.'
+                    action={(
+                        <Field form={form} name='buildStrategy'>
+                            {(binding) => (
+                                <Segmented
+                                    label='Build strategy'
+                                    options={BUILD_STRATEGY_OPTIONS}
+                                    value={binding.value as BuildStrategy}
+                                    isDisabled={form.submitting}
+                                    onChange={binding.onChange}
+                                />
+                            )}
+                        </Field>
                     )}
+                />
 
-                    {form.values.buildStrategy === BuildStrategy.PrebuiltImage && (
-                        <Field form={form} name='image' label='Image' placeholder='registry.example.com/app:latest' />
+                {values.buildStrategy === BuildStrategy.Dockerfile && (
+                    <SettingsRow title='Dockerfile path' description='Relative to the root directory.' actionClassName={CONTROL} action={<Field form={form} name='dockerfilePath' mono ariaLabel='Dockerfile path' placeholder='Dockerfile' />} />
+                )}
+
+                {values.buildStrategy === BuildStrategy.PrebuiltImage && (
+                    <SettingsRow title='Image' description='Pulled on every deploy instead of a build.' actionClassName={WIDE_CONTROL} action={<Field form={form} name='image' mono ariaLabel='Image' placeholder='registry.example.com/app:latest' />} />
+                )}
+
+                <SettingsRow title='Framework' description='Detected from the repository; set it to override.' actionClassName={CONTROL} action={<Field form={form} name='framework' ariaLabel='Framework' placeholder='Next.js' />} />
+                <SettingsRow
+                    title='Runtime'
+                    description='What it runs on, and which version.'
+                    actionClassName={CONTROL}
+                    action={(
+                        <div className='grid w-full grid-cols-[minmax(0,1fr)_5rem] gap-1.5'>
+                            <Field form={form} name='runtime' ariaLabel='Runtime' placeholder='node' />
+                            <Field form={form} name='runtimeVersion' ariaLabel='Runtime version' placeholder='20' />
+                        </div>
                     )}
-                </SettingsBlock>
+                />
+                <SettingsRow title='Port' description='The port the app listens on.' actionClassName='w-full sm:w-28' action={<Field form={form} name='port' mono type='number' ariaLabel='Port' placeholder='3000' />} />
+
+                <SettingsDisclosure
+                    title='Commands'
+                    summary={summaryOf(values.installCommand, values.buildCommand, values.startCommand)}
+                    invalid={errors.installCommand !== undefined || errors.buildCommand !== undefined || errors.startCommand !== undefined}
+                >
+                    <SettingsRow title='Install' actionClassName={WIDE_CONTROL} action={<Field form={form} name='installCommand' mono ariaLabel='Install command' placeholder='npm install' />} />
+                    <SettingsRow title='Build' actionClassName={WIDE_CONTROL} action={<Field form={form} name='buildCommand' mono ariaLabel='Build command' placeholder='npm run build' />} />
+                    <SettingsRow title='Start' actionClassName={WIDE_CONTROL} action={<Field form={form} name='startCommand' mono ariaLabel='Start command' placeholder='npm start' />} />
+                </SettingsDisclosure>
+
+                <SettingsDisclosure
+                    title='Directories'
+                    summary={summaryOf(values.rootDirectory === '' ? '' : `root ${values.rootDirectory}`, values.outputDirectory === '' ? '' : `output ${values.outputDirectory}`)}
+                    invalid={errors.rootDirectory !== undefined || errors.outputDirectory !== undefined}
+                >
+                    <SettingsRow title='Root directory' description='Where the app lives in the repository.' actionClassName={CONTROL} action={<Field form={form} name='rootDirectory' mono ariaLabel='Root directory' placeholder='/' />} />
+                    <SettingsRow title='Output directory' description='What the build leaves behind.' actionClassName={CONTROL} action={<Field form={form} name='outputDirectory' mono ariaLabel='Output directory' placeholder='dist' />} />
+                </SettingsDisclosure>
             </SettingsSection>
 
-            <SettingsSection
-                title='Health check'
-                description='A new version takes traffic only once it answers here. Left blank, the port accepting connections is enough.'
-            >
-                <SettingsBlock>
-                    <Field form={form} name='healthCheckPath' label='Path' placeholder='/health' />
-                </SettingsBlock>
+            <SettingsSection title='Health check'>
+                <SettingsRow
+                    title='Path'
+                    description='A new version takes traffic only once it answers here. Left blank, the port accepting connections is enough.'
+                    actionClassName={CONTROL}
+                    action={<Field form={form} name='healthCheckPath' mono ariaLabel='Health check path' placeholder='/health' />}
+                />
             </SettingsSection>
 
-            <div className='flex items-center gap-3'>
-                <Button type='submit' isPending={form.submitting} isDisabled={!form.isValid}>Save changes</Button>
-                {saved && <SaveStatus state='saved' />}
-            </div>
+            {(dirty || saved) && (
+                <div className='sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-overlay px-4 py-2.5 shadow-[var(--overlay-shadow)]'>
+                    {dirty ? <span className='text-muted'>Unsaved changes</span> : <SaveStatus state='saved' />}
+                    {dirty && (
+                        <div className='flex items-center gap-1.5'>
+                            <Button size='sm' variant='secondary' isDisabled={form.submitting} onPress={() => form.reset(baseline)}>Discard</Button>
+                            <Button size='sm' type='submit' isPending={form.submitting} isDisabled={!form.isValid}>Save changes</Button>
+                        </div>
+                    )}
+                </div>
+            )}
         </Form>
     );
 };
@@ -201,7 +243,7 @@ const DangerZone = ({ repository }: { repository: Repository }) => {
     const [deleteOpen, setDeleteOpen] = useState(false);
 
     return (
-        <SettingsSection title='Delete repository' tone='danger'>
+        <SettingsSection title='Danger zone' tone='danger'>
             <SettingsRow
                 title={`Delete ${repository.alias}`}
                 description='Permanently removes the repository and all of its deployments. This cannot be undone.'
@@ -225,7 +267,15 @@ const RepositorySettings = () => {
     const { repositoryId } = useParams<{ repositoryId: string }>();
     const repository = useQuery(repositoryRoutes.get, { path: { id: Number(repositoryId) } });
 
-    if(repository.data === null){
+    const body = (() => {
+        if(repository.data !== null) return (
+            <>
+                <RepositorySettingsForm key={repository.data.id} repository={repository.data} />
+                <PersistentVolumes key={`volumes-${repository.data.id}`} repository={repository.data} />
+                <PublishedPorts ports={repository.data.ports} />
+                <DangerZone repository={repository.data} />
+            </>
+        );
         if(repository.error === undefined) return <FieldsSkeleton rows={5} />;
         return (
             <ErrorState
@@ -234,15 +284,15 @@ const RepositorySettings = () => {
                 onRetry={repository.reload}
             />
         );
-    }
+    })();
 
     return (
-        <div className='flex w-full max-w-[46rem] flex-col gap-7'>
-            <RepositorySettingsForm key={repository.data.id} repository={repository.data} />
-            <PersistentVolumes key={`volumes-${repository.data.id}`} repository={repository.data} />
-            <PublishedPorts ports={repository.data.ports} />
-            <DangerZone repository={repository.data} />
-        </div>
+        <>
+            <RepositoryBar title='Settings' />
+            <PageBody variant='narrow' className='flex max-w-[52rem] flex-col gap-8'>
+                {body}
+            </PageBody>
+        </>
     );
 };
 
