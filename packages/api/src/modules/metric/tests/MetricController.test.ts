@@ -3,14 +3,12 @@ import { useApp } from '@tests/harness';
 import { request, expectError } from '@tests/request';
 import { seed } from '@tests/Seed';
 import { metricRoutes } from '@quantum/contracts/modules/metric/routes';
-import { UserRole } from '@quantum/contracts/modules/user/domain';
 import { DatabaseEngine } from '@quantum/contracts/modules/database/domain';
 import Metric from '../models/Metric';
 import DockerContainer from '@/modules/docker/models/DockerContainer';
 import Repository from '@/modules/repository/models/Repository';
 import Database from '@/modules/database/models/Database';
 import TemplateInstall from '@/modules/template/models/TemplateInstall';
-import Codespace from '@/modules/codespace/models/Codespace';
 import type { DeepPartial } from 'typeorm';
 
 const ctx = useApp();
@@ -45,115 +43,6 @@ const seedMetric = async (attributes: DeepPartial<Metric>): Promise<Metric> => {
         ts: new Date()
     }, attributes).save();
 };
-
-describe('metric containers', () => {
-    it('rejects unauthenticated requests', async () => {
-        expectError(await request(ctx.app, metricRoutes.containers), 401, 'Auth::Unauthorized');
-        expectError(await request(ctx.app, metricRoutes.byContainer, { params: { containerId: 1 } }), 401, 'Auth::Unauthorized');
-    });
-
-    it('lists every container of the organization with the application it belongs to', async () => {
-        const { user, org, project } = await seed.orgContext();
-        const repository = await Repository.create({
-            name: 'Shop', alias: 'shop', url: 'https://github.test/shop', userId: user.id, organizationId: org.id, projectId: project.id
-        }).save();
-        const repositoryContainer = await seedContainer(org.id, user.id, { repositoryId: repository.id, isRepositoryContainer: true });
-        const databaseContainer = await seedContainer(org.id, user.id);
-        await Database.create({
-            name: 'main-db', engine: DatabaseEngine.Postgres, organizationId: org.id, projectId: project.id, userId: user.id,
-            containerId: databaseContainer.id, backups: []
-        }).save();
-        const gateway = await seedContainer(org.id, user.id);
-        const api = await seedContainer(org.id, user.id);
-        await TemplateInstall.create({
-            name: 'pollium', organizationId: org.id, projectId: project.id, userId: user.id,
-            services: [
-                { name: 'gateway', kind: 'app', image: 'ghcr.io/pollium/gateway:main', containerId: gateway.id, ports: [], address: null },
-                { name: 'api', kind: 'app', image: 'ghcr.io/pollium/api:main', containerId: api.id, ports: [], address: null }
-            ]
-        }).save();
-        const workspace = await seedContainer(org.id, user.id);
-        await Codespace.create({ name: 'code-shop', organizationId: org.id, projectId: project.id, userId: user.id, containerId: workspace.id }).save();
-        await seedContainer(org.id, user.id);
-        const foreign = await seed.orgContext();
-        await seedContainer(foreign.org.id, foreign.user.id);
-
-        const res = await request(ctx.app, metricRoutes.containers, { as: user.id });
-
-        expect(res.status).toBe(200);
-        expect(res.data()).toEqual([
-            { containerId: repositoryContainer.id, kind: 'repository', app: 'Shop', service: null },
-            { containerId: databaseContainer.id, kind: 'database', app: 'main-db', service: null },
-            { containerId: api.id, kind: 'stack', app: 'pollium', service: 'api' },
-            { containerId: gateway.id, kind: 'stack', app: 'pollium', service: 'gateway' },
-            { containerId: workspace.id, kind: 'workspace', app: 'code-shop', service: null }
-        ]);
-    });
-
-    it('returns the samples of a container to a member of the owning organization', async () => {
-        const { user, org } = await seed.orgContext();
-        const container = await seedContainer(org.id, user.id);
-        await seedMetric({ organizationId: org.id, containerId: container.id });
-        await seedMetric({ organizationId: org.id, containerId: container.id });
-        await seedMetric({ organizationId: org.id, containerId: container.id + 1000 });
-
-        const res = await request(ctx.app, metricRoutes.byContainer, { as: user.id, params: { containerId: container.id } });
-
-        expect(res.status).toBe(200);
-        expect(res.data()).toHaveLength(2);
-        for(const metric of res.data()){
-            expect(metric.containerId).toBe(container.id);
-            expect(metric.cpuPercent).toBe(12.5);
-        }
-    });
-
-    it('forbids the samples of a foreign organization', async () => {
-        const owner = await seed.orgContext();
-        const outsider = await seed.orgContext();
-        const container = await seedContainer(owner.org.id, owner.user.id);
-        await seedMetric({ organizationId: owner.org.id, containerId: container.id });
-
-        const res = await request(ctx.app, metricRoutes.byContainer, { as: outsider.user.id, params: { containerId: container.id } });
-
-        expectError(res, 403, 'Metric::Forbidden');
-    });
-
-    it('answers 404 for an unknown container', async () => {
-        const { user } = await seed.orgContext();
-
-        const res = await request(ctx.app, metricRoutes.byContainer, { as: user.id, params: { containerId: 999999 } });
-
-        expectError(res, 404, 'Metric::NotFound');
-    });
-
-    it('lets a platform admin read the samples of a foreign container', async () => {
-        const owner = await seed.orgContext();
-        const admin = await seed.user(UserRole.Admin);
-        const container = await seedContainer(owner.org.id, owner.user.id);
-        await seedMetric({ organizationId: owner.org.id, containerId: container.id });
-
-        const res = await request(ctx.app, metricRoutes.byContainer, { as: admin.id, params: { containerId: container.id } });
-
-        expect(res.status).toBe(200);
-        expect(res.data()).toHaveLength(1);
-    });
-
-    it('applies the limit and minutes window', async () => {
-        const { user, org } = await seed.orgContext();
-        const container = await seedContainer(org.id, user.id);
-        await seedMetric({ organizationId: org.id, containerId: container.id });
-        await seedMetric({ organizationId: org.id, containerId: container.id });
-        await seedMetric({ organizationId: org.id, containerId: container.id, ts: new Date(Date.now() - 120 * 60 * 1000) });
-
-        const limited = await request(ctx.app, metricRoutes.byContainer, { as: user.id, params: { containerId: container.id }, query: { limit: 1 } });
-        expect(limited.status).toBe(200);
-        expect(limited.data()).toHaveLength(1);
-
-        const windowed = await request(ctx.app, metricRoutes.byContainer, { as: user.id, params: { containerId: container.id }, query: { minutes: 60 } });
-        expect(windowed.status).toBe(200);
-        expect(windowed.data()).toHaveLength(2);
-    });
-});
 
 describe('metric series of a repository', () => {
     const seedRepository = async (organizationId: number, userId: number, projectId: number): Promise<Repository> => {
@@ -252,6 +141,24 @@ describe('metric series of a stack', () => {
         ]);
     });
 
+    it('charts one service on its own when asked, and still lists them all', async () => {
+        const { user, org, project } = await seed.orgContext();
+        const web = await seedContainer(org.id, user.id);
+        const worker = await seedContainer(org.id, user.id);
+        const install = await seedInstall(org.id, user.id, project.id, [{ name: 'web', containerId: web.id }, { name: 'worker', containerId: worker.id }]);
+        const now = Date.now();
+        await seedMetric({ organizationId: org.id, containerId: web.id, ts: new Date(now - 20_000), cpuPercent: 10 });
+        await seedMetric({ organizationId: org.id, containerId: worker.id, ts: new Date(now - 15_000), cpuPercent: 5 });
+
+        const res = await request(ctx.app, metricRoutes.byInstall, { as: user.id, params: { id: install.id }, query: { minutes: 1, points: 1, service: 'worker' } });
+        const unknown = await request(ctx.app, metricRoutes.byInstall, { as: user.id, params: { id: install.id }, query: { service: 'cron' } });
+
+        expect(res.status).toBe(200);
+        expect(res.data().points[0]!.cpuPercent).toBe(5);
+        expect(res.data().services.map((entry) => entry.service)).toEqual(['web', 'worker']);
+        expectError(unknown, 404, 'Metric::NotFound:Service');
+    });
+
     it('answers 404 for a stack of a foreign organization', async () => {
         const owner = await seed.orgContext();
         const outsider = await seed.orgContext();
@@ -260,5 +167,45 @@ describe('metric series of a stack', () => {
         const res = await request(ctx.app, metricRoutes.byInstall, { as: outsider.user.id, params: { id: install.id } });
 
         expectError(res, 404, 'TemplateInstall::NotFound');
+    });
+});
+
+describe('metric series of a database', () => {
+    const seedDatabase = async (organizationId: number, userId: number, projectId: number, containerId: number | null): Promise<Database> => {
+        sequence += 1;
+        return Database.create({
+            name: `orders-${sequence}`, engine: DatabaseEngine.Postgres, organizationId, projectId, userId, containerId, backups: []
+        }).save();
+    };
+
+    it('cuts the samples of its container into slices', async () => {
+        const { user, org, project } = await seed.orgContext();
+        const container = await seedContainer(org.id, user.id);
+        const database = await seedDatabase(org.id, user.id, project.id, container.id);
+        await seedMetric({ organizationId: org.id, containerId: container.id, ts: new Date(Date.now() - 20_000), cpuPercent: 7, memUsage: 512 });
+
+        const res = await request(ctx.app, metricRoutes.byDatabase, { as: user.id, params: { id: database.id }, query: { minutes: 1, points: 2 } });
+
+        expect(res.status).toBe(200);
+        expect(res.data().points.at(-1)).toMatchObject({ cpuPercent: 7, memUsage: 512, samples: 1 });
+    });
+
+    it('answers an empty series for a database still being provisioned', async () => {
+        const { user, org, project } = await seed.orgContext();
+        const database = await seedDatabase(org.id, user.id, project.id, null);
+
+        const res = await request(ctx.app, metricRoutes.byDatabase, { as: user.id, params: { id: database.id } });
+
+        expect(res.data()).toEqual({ points: [], received: 0, sent: 0 });
+    });
+
+    it('forbids the series of a database in a foreign organization', async () => {
+        const owner = await seed.orgContext();
+        const outsider = await seed.orgContext();
+        const database = await seedDatabase(owner.org.id, owner.user.id, owner.project.id, null);
+
+        const res = await request(ctx.app, metricRoutes.byDatabase, { as: outsider.user.id, params: { id: database.id } });
+
+        expectError(res, 403, 'Database::Forbidden');
     });
 });

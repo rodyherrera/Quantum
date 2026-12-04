@@ -7,7 +7,6 @@ import { codespaceRoutes } from '@quantum/contracts/modules/codespace/routes';
 import { databaseRoutes } from '@quantum/contracts/modules/database/routes';
 import { deploymentRoutes } from '@quantum/contracts/modules/deployment/routes';
 import { dockerRoutes } from '@quantum/contracts/modules/docker/routes';
-import { metricRoutes } from '@quantum/contracts/modules/metric/routes';
 import { organizationRoutes } from '@quantum/contracts/modules/organization/routes';
 import { projectRoutes } from '@quantum/contracts/modules/project/routes';
 import { repositoryRoutes } from '@quantum/contracts/modules/repository/routes';
@@ -24,9 +23,9 @@ const codespaces: Resource[] = [codespaceRoutes.listByProject, codespaceRoutes.f
 /* The reads each changed entity can move. Only the queries on screen ask again; the rest when next read. */
 const READS_BY_ENTITY: Readonly<Record<string, readonly Resource[]>> = {
     Codespace: codespaces,
-    Database: [databaseRoutes.listByProject],
+    Database: [databaseRoutes.listByProject, databaseRoutes.get],
     Deployment: [deploymentRoutes.listByRepository, ...repositories],
-    DockerContainer: [...repositories, ...installs, ...codespaces, databaseRoutes.listByProject, metricRoutes.containers],
+    DockerContainer: [...repositories, ...installs, ...codespaces, databaseRoutes.listByProject, databaseRoutes.get],
     DockerImage: [dockerRoutes.resourceUsage],
     DockerNetwork: [dockerRoutes.networkUsage],
     Job: [deploymentRoutes.listByRepository],

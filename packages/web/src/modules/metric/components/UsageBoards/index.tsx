@@ -18,10 +18,12 @@ interface UsageBoardsProps{
     aside: ReactNode;
     /* What an empty window says, since an app and a stack start in their own words. */
     empty: string;
+    /* The part of the app charted, when it is not the whole of it: one service of a stack. */
+    scope?: string;
 }
 
 /* An app's CPU over its memory and the network, all on one window, with its properties beside them. */
-const UsageBoards = ({ series, aside, empty }: UsageBoardsProps) => {
+const UsageBoards = ({ series, aside, empty, scope }: UsageBoardsProps) => {
     const { points } = series;
     const chart = (value: (point: MetricPoint) => number): BarDatum[] => points.map((point) => ({ label: formatClock(point.ts), value: value(point) }));
     const networkTop = Math.max(0, ...points.map((point) => Math.max(point.rxRate, point.txRate)));
@@ -33,7 +35,7 @@ const UsageBoards = ({ series, aside, empty }: UsageBoardsProps) => {
     return (
         <div className='grid border-b border-separator lg:grid-cols-[minmax(0,1.8fr)_minmax(17.5rem,1fr)]'>
             <div className='min-w-0'>
-                <BoardSection title='CPU' meta={none ? undefined : `${points.length} slices · peak ${percent(peak)}`}>
+                <BoardSection title='CPU' meta={none ? scope : [scope, `${points.length} slices`, `peak ${percent(peak)}`].filter(Boolean).join(' · ')}>
                     {none ? <NoSamples>{empty}</NoSamples> : <BarChart title='CPU' data={chart((point) => point.cpuPercent)} format={percent} height={170} />}
                 </BoardSection>
 
