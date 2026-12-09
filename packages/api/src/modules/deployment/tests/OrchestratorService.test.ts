@@ -316,7 +316,7 @@ describe('event translation', () => {
     });
 
     it('creates a template install job from template.installed', async () => {
-        eventBus.emit('template.installed', { templateInstallId: 55, projectId: 3, templateId: 9, userId: 7 });
+        eventBus.emit('template.installed', { templateInstallId: 55, templateId: 9, userId: 7 });
         await flushEvents();
 
         const jobs = await Job.find({ where: { templateInstallId: 55 } });
@@ -332,14 +332,5 @@ describe('event translation', () => {
         expect(jobs).toHaveLength(1);
         expect(jobs[0].type).toBe(JobType.OrgCascadeDelete);
         expect(jobs[0].idempotencyKey).toBe('org-cascade:88');
-    });
-
-    it('creates a project cascade job from project.deleted', async () => {
-        eventBus.emit('project.deleted', { projectId: 99, organizationId: 4 });
-        await flushEvents();
-
-        const jobs = await Job.find({ where: { projectId: 99 } });
-        expect(jobs).toHaveLength(1);
-        expect(jobs[0].type).toBe(JobType.ProjectCascadeDelete);
     });
 });

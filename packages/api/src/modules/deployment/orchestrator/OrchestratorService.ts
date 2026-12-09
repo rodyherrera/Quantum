@@ -9,7 +9,6 @@ export interface EnqueueInput{
     userId?: number;
     containerId?: number;
     deploymentId?: number;
-    projectId?: number;
     organizationId?: number;
     templateInstallId?: number;
     payload?: Record<string, unknown>;
@@ -75,12 +74,11 @@ export default class OrchestratorService{
     databaseJob(
         type: JobType.DbProvision | JobType.DbBackup | JobType.DbRestore | JobType.DbDelete,
         databaseId: number,
-        options: { userId?: number; projectId?: number; backupId?: string; containerId?: number | null } = {}
+        options: { userId?: number; backupId?: string; containerId?: number | null } = {}
     ): Promise<Job>{
         return this.enqueue({
             type,
             userId: options.userId,
-            projectId: options.projectId,
             payload: {
                 databaseId,
                 ...(options.backupId ? { backupId: options.backupId } : {}),
@@ -107,17 +105,6 @@ export default class OrchestratorService{
             userId: options.userId,
             lockKey: `org:${organizationId}`,
             idempotencyKey: `org-cascade:${organizationId}`,
-            maxAttempts: 3
-        });
-    }
-
-    projectCascadeDelete(projectId: number, options: { userId?: number } = {}): Promise<Job>{
-        return this.enqueue({
-            type: JobType.ProjectCascadeDelete,
-            projectId,
-            userId: options.userId,
-            lockKey: `project:${projectId}`,
-            idempotencyKey: `project-cascade:${projectId}`,
             maxAttempts: 3
         });
     }
@@ -157,13 +144,12 @@ export default class OrchestratorService{
     templateJob(
         type: JobType.TemplateInstall | JobType.TemplateUninstall,
         templateInstallId: number,
-        options: { userId?: number; projectId?: number; payload?: Record<string, unknown> } = {}
+        options: { userId?: number; payload?: Record<string, unknown> } = {}
     ): Promise<Job>{
         return this.enqueue({
             type,
             templateInstallId,
             userId: options.userId,
-            projectId: options.projectId,
             payload: options.payload,
             lockKey: `template:${templateInstallId}`,
             priority: 10
@@ -179,7 +165,6 @@ export default class OrchestratorService{
             userId: input.userId ?? null,
             containerId: input.containerId ?? null,
             deploymentId: input.deploymentId ?? null,
-            projectId: input.projectId ?? null,
             organizationId: input.organizationId ?? null,
             templateInstallId: input.templateInstallId ?? null,
             payload: input.payload ?? {},

@@ -37,7 +37,6 @@ export interface Database extends BaseEntity{
     engine: DatabaseEngine;
     version: string | null;
     organizationId: number;
-    projectId: number;
     userId: number | null;
     nodeId: string;
     status: DatabaseStatus;

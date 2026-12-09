@@ -35,13 +35,13 @@ const collect = <T>(event: keyof EventMap): T[] => {
     return received;
 };
 
-const deployed = async ({ user, org, project }: OrgContext, volumes: string[] = []) => {
+const deployed = async ({ user, org }: OrgContext, volumes: string[] = []) => {
     const repository = await Repository.create({
         name: 'Shop', alias: 'shop', owner: null, branch: 'main', webhookId: null,
         buildCommand: '', installCommand: '', startCommand: 'npm start', rootDirectory: '/',
         framework: null, runtime: 'node', runtimeVersion: null, outputDirectory: null,
         dockerfilePath: null, image: null, url: 'https://github.com/acme/shop', port: 3000, volumes,
-        userId: user.id, organizationId: org.id, projectId: project.id
+        userId: user.id, organizationId: org.id
     }).save();
     const network = await DockerNetwork.create({
         name: 'shop', dockerNetworkName: 'quantum-network-test-77', subnet: '10.7.7.0/24',

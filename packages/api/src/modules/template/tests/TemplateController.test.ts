@@ -40,12 +40,8 @@ const createTemplate = (userId: number, orgId: number, overrides: Partial<Create
     inputsSchema: overrides.inputsSchema ?? []
 }).save();
 
-const installTemplate = (userId: number, projectId: number, templateId: number, name = 'My Redis') =>
-    request(ctx.app, templateRoutes.install, {
-        as: userId,
-        params: { projectId },
-        body: { templateId, name }
-    });
+const installTemplate = (userId: number, templateId: number, name = 'My Redis') =>
+    request(ctx.app, templateRoutes.install, { as: userId, body: { templateId, name } });
 
 const collect = <T>(event: keyof EventMap): T[] => {
     const received: T[] = [];
@@ -79,18 +75,17 @@ describe('template', () => {
         expect(theirs.data().every((template) => template.source === TemplateSource.Builtin)).toBe(true);
     });
 
-    it('installs a template into a project and emits template.installed', async () => {
-        const { user, org, project } = await seed.orgContext();
+    it('installs a template into the organization and emits template.installed', async () => {
+        const { user, org } = await seed.orgContext();
         const created = await createTemplate(user.id, org.id);
         const installed = collect<TemplateInstalledPayload>('template.installed');
 
-        const res = await installTemplate(user.id, project.id, created.id);
+        const res = await installTemplate(user.id, created.id);
 
         expect(res.status).toBe(201);
         expect(res.data()).toMatchObject({
             templateId: created.id,
             name: 'My Redis',
-            projectId: project.id,
             organizationId: org.id,
             userId: user.id,
             nodeId: 'local'
@@ -99,19 +94,18 @@ describe('template', () => {
         await flushEvents();
         expect(installed).toEqual([{
             templateInstallId: res.data().id,
-            projectId: project.id,
             templateId: created.id,
             userId: user.id
         }]);
     });
 
-    it('answers 404 when installing into a missing project', async () => {
-        const { user } = await seed.orgContext();
+    it('answers 404 when the caller acts in no organization', async () => {
+        const outsider = await seed.user();
         const builtin = await seedBuiltin();
 
-        const res = await installTemplate(user.id, 999999, builtin.id, 'Ghost');
+        const res = await installTemplate(outsider.id, builtin.id, 'Ghost');
 
-        expectError(res, 404, 'TemplateInstall::NotFound');
+        expectError(res, 404, 'Tenancy::OrganizationNotFound');
     });
 
     it('refuses to install a template the caller cannot see', async () => {
@@ -119,64 +113,66 @@ describe('template', () => {
         const foreignOrg = await seed.org(owner);
         const created = await createTemplate(owner.id, foreignOrg.id);
 
-        const { user, project } = await seed.orgContext();
+        const { user } = await seed.orgContext();
 
-        const res = await installTemplate(user.id, project.id, created.id, 'Steal');
+        const res = await installTemplate(user.id, created.id, 'Steal');
 
         expectError(res, 404, 'Template::NotFound');
     });
 
     it('forbids install for the viewer role', async () => {
-        const { user, project } = await seed.orgContext(OrganizationRole.Viewer);
+        const { user } = await seed.orgContext(OrganizationRole.Viewer);
         const builtin = await seedBuiltin();
 
-        const res = await installTemplate(user.id, project.id, builtin.id, 'Denied');
+        const res = await installTemplate(user.id, builtin.id, 'Denied');
 
         expectError(res, 403, 'Tenancy::InsufficientPermissions');
     });
 
-    it('forbids installing into a project outside the caller organizations', async () => {
+    it('forbids installing into an organization the caller does not belong to', async () => {
         const { org } = await seed.orgContext();
-        const outsider = await seed.user();
-        const project = await seed.project(org);
+        const { user } = await seed.orgContext();
         const builtin = await seedBuiltin();
 
-        const res = await installTemplate(outsider.id, project.id, builtin.id, 'Intruder');
+        const res = await request(ctx.app, templateRoutes.install, {
+            as: user.id,
+            headers: { 'x-organization-id': String(org.id) },
+            body: { templateId: builtin.id, name: 'Intruder' }
+        });
 
-        expectError(res, 403, 'TemplateInstall::Forbidden');
+        expectError(res, 409, 'Tenancy::OrganizationReconfigure');
     });
 
-    it('lists the installs of a project', async () => {
-        const { user, org, project } = await seed.orgContext();
+    it('lists the installs of the organization the request acts in', async () => {
+        const { user, org } = await seed.orgContext();
         const created = await createTemplate(user.id, org.id);
-        await installTemplate(user.id, project.id, created.id);
+        await installTemplate(user.id, created.id);
+        const other = await seed.orgContext();
+        await installTemplate(other.user.id, (await createTemplate(other.user.id, other.org.id, { slug: 'redis-elsewhere' })).id, 'Elsewhere');
 
-        const res = await request(ctx.app, templateInstallRoutes.listByProject, {
-            as: user.id,
-            params: { projectId: project.id }
-        });
+        const res = await request(ctx.app, templateInstallRoutes.list, { as: user.id });
 
         expect(res.status).toBe(200);
         expect(res.data()).toHaveLength(1);
-        expect(res.data()[0]).toMatchObject({ name: 'My Redis', projectId: project.id });
+        expect(res.data()[0]).toMatchObject({ name: 'My Redis', organizationId: org.id });
     });
 
-    it('forbids the install list for a non-member', async () => {
-        const { project } = await seed.orgContext();
+    it('forbids the install list in an organization the caller does not belong to', async () => {
+        const { org } = await seed.orgContext();
         const outsider = await seed.user();
 
-        const res = await request(ctx.app, templateInstallRoutes.listByProject, {
+        const res = await request(ctx.app, templateInstallRoutes.list, {
             as: outsider.id,
-            params: { projectId: project.id }
+            headers: { 'x-organization-id': String(org.id) }
         });
 
-        expectError(res, 403, 'TemplateInstall::Forbidden');
+        expectError(res, 409, 'Tenancy::OrganizationReconfigure');
     });
 
     it('deletes an install', async () => {
-        const { user, org, project } = await seed.orgContext();
+        const { user, org } = await seed.orgContext();
         const created = await createTemplate(user.id, org.id);
-        const installed = await installTemplate(user.id, project.id, created.id);
+        const installed = await installTemplate(user.id, created.id);
 
         const res = await request(ctx.app, templateInstallRoutes.remove, {
             as: user.id,
@@ -188,10 +184,10 @@ describe('template', () => {
     });
 
     it('forbids install deletion for the viewer role', async () => {
-        const { user, org, project } = await seed.orgContext();
+        const { user, org } = await seed.orgContext();
         const viewer = await seed.member(org, OrganizationRole.Viewer);
         const created = await createTemplate(user.id, org.id);
-        const installed = await installTemplate(user.id, project.id, created.id);
+        const installed = await installTemplate(user.id, created.id);
 
         const res = await request(ctx.app, templateInstallRoutes.remove, {
             as: viewer.id,

@@ -6,7 +6,6 @@ import type { DockerContainerVolume } from '@quantum/contracts/modules/docker/do
 @Entity()
 @Index(['organizationId', 'name'], { unique: true })
 @Index(['repositoryId'])
-@Index(['projectId'])
 export default class DockerContainer extends BaseModel{
     @Column('varchar')
     name!: string;
@@ -61,7 +60,4 @@ export default class DockerContainer extends BaseModel{
 
     @Column({ type: 'int', nullable: true })
     repositoryId!: number | null;
-
-    @Column({ type: 'int', nullable: true })
-    projectId!: number | null;
 }

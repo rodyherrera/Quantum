@@ -45,16 +45,16 @@ const seedMetric = async (attributes: DeepPartial<Metric>): Promise<Metric> => {
 };
 
 describe('metric series of a repository', () => {
-    const seedRepository = async (organizationId: number, userId: number, projectId: number): Promise<Repository> => {
+    const seedRepository = async (organizationId: number, userId: number): Promise<Repository> => {
         sequence += 1;
         return Repository.create({
-            name: `shop-${sequence}`, alias: `shop-${sequence}`, url: 'https://github.test/shop', userId, organizationId, projectId
+            name: `shop-${sequence}`, alias: `shop-${sequence}`, url: 'https://github.test/shop', userId, organizationId
         }).save();
     };
 
     it('cuts the window into slices with rates for the network', async () => {
-        const { user, org, project } = await seed.orgContext();
-        const repository = await seedRepository(org.id, user.id, project.id);
+        const { user, org } = await seed.orgContext();
+        const repository = await seedRepository(org.id, user.id);
         const container = await seedContainer(org.id, user.id, { repositoryId: repository.id, isRepositoryContainer: true });
         const now = Date.now();
         await seedMetric({ organizationId: org.id, containerId: container.id, repositoryId: repository.id, ts: new Date(now - 50_000), cpuPercent: 10, netRx: 1_000, netTx: 0 });
@@ -74,8 +74,8 @@ describe('metric series of a repository', () => {
     });
 
     it('answers an empty series for a repository that never ran', async () => {
-        const { user, org, project } = await seed.orgContext();
-        const repository = await seedRepository(org.id, user.id, project.id);
+        const { user, org } = await seed.orgContext();
+        const repository = await seedRepository(org.id, user.id);
 
         const res = await request(ctx.app, metricRoutes.byRepository, { as: user.id, params: { id: repository.id } });
 
@@ -84,8 +84,8 @@ describe('metric series of a repository', () => {
     });
 
     it('rejects a window longer than a day', async () => {
-        const { user, org, project } = await seed.orgContext();
-        const repository = await seedRepository(org.id, user.id, project.id);
+        const { user, org } = await seed.orgContext();
+        const repository = await seedRepository(org.id, user.id);
 
         const res = await request(ctx.app, metricRoutes.byRepository, { as: user.id, params: { id: repository.id }, query: { minutes: 1441 } });
 
@@ -95,7 +95,7 @@ describe('metric series of a repository', () => {
     it('forbids the series of a repository in a foreign organization', async () => {
         const owner = await seed.orgContext();
         const outsider = await seed.orgContext();
-        const repository = await seedRepository(owner.org.id, owner.user.id, owner.project.id);
+        const repository = await seedRepository(owner.org.id, owner.user.id);
 
         const res = await request(ctx.app, metricRoutes.byRepository, { as: outsider.user.id, params: { id: repository.id } });
 
@@ -104,19 +104,19 @@ describe('metric series of a repository', () => {
 });
 
 describe('metric series of a stack', () => {
-    const seedInstall = async (organizationId: number, userId: number, projectId: number, services: { name: string; containerId: number | null }[]): Promise<TemplateInstall> => {
+    const seedInstall = async (organizationId: number, userId: number, services: { name: string; containerId: number | null }[]): Promise<TemplateInstall> => {
         sequence += 1;
         return TemplateInstall.create({
-            name: `stack-${sequence}`, organizationId, projectId, userId,
+            name: `stack-${sequence}`, organizationId, userId,
             services: services.map(({ name, containerId }) => ({ name, kind: 'app' as const, image: `${name}:1`, containerId, ports: [], address: null }))
         }).save();
     };
 
     it('adds up its services and keeps what each one uses', async () => {
-        const { user, org, project } = await seed.orgContext();
+        const { user, org } = await seed.orgContext();
         const web = await seedContainer(org.id, user.id);
         const worker = await seedContainer(org.id, user.id);
-        const install = await seedInstall(org.id, user.id, project.id, [
+        const install = await seedInstall(org.id, user.id, [
             { name: 'web', containerId: web.id },
             { name: 'worker', containerId: worker.id },
             { name: 'pending', containerId: null }
@@ -142,10 +142,10 @@ describe('metric series of a stack', () => {
     });
 
     it('charts one service on its own when asked, and still lists them all', async () => {
-        const { user, org, project } = await seed.orgContext();
+        const { user, org } = await seed.orgContext();
         const web = await seedContainer(org.id, user.id);
         const worker = await seedContainer(org.id, user.id);
-        const install = await seedInstall(org.id, user.id, project.id, [{ name: 'web', containerId: web.id }, { name: 'worker', containerId: worker.id }]);
+        const install = await seedInstall(org.id, user.id, [{ name: 'web', containerId: web.id }, { name: 'worker', containerId: worker.id }]);
         const now = Date.now();
         await seedMetric({ organizationId: org.id, containerId: web.id, ts: new Date(now - 20_000), cpuPercent: 10 });
         await seedMetric({ organizationId: org.id, containerId: worker.id, ts: new Date(now - 15_000), cpuPercent: 5 });
@@ -162,7 +162,7 @@ describe('metric series of a stack', () => {
     it('answers 404 for a stack of a foreign organization', async () => {
         const owner = await seed.orgContext();
         const outsider = await seed.orgContext();
-        const install = await seedInstall(owner.org.id, owner.user.id, owner.project.id, []);
+        const install = await seedInstall(owner.org.id, owner.user.id, []);
 
         const res = await request(ctx.app, metricRoutes.byInstall, { as: outsider.user.id, params: { id: install.id } });
 
@@ -171,17 +171,17 @@ describe('metric series of a stack', () => {
 });
 
 describe('metric series of a database', () => {
-    const seedDatabase = async (organizationId: number, userId: number, projectId: number, containerId: number | null): Promise<Database> => {
+    const seedDatabase = async (organizationId: number, userId: number, containerId: number | null): Promise<Database> => {
         sequence += 1;
         return Database.create({
-            name: `orders-${sequence}`, engine: DatabaseEngine.Postgres, organizationId, projectId, userId, containerId, backups: []
+            name: `orders-${sequence}`, engine: DatabaseEngine.Postgres, organizationId, userId, containerId, backups: []
         }).save();
     };
 
     it('cuts the samples of its container into slices', async () => {
-        const { user, org, project } = await seed.orgContext();
+        const { user, org } = await seed.orgContext();
         const container = await seedContainer(org.id, user.id);
-        const database = await seedDatabase(org.id, user.id, project.id, container.id);
+        const database = await seedDatabase(org.id, user.id, container.id);
         await seedMetric({ organizationId: org.id, containerId: container.id, ts: new Date(Date.now() - 20_000), cpuPercent: 7, memUsage: 512 });
 
         const res = await request(ctx.app, metricRoutes.byDatabase, { as: user.id, params: { id: database.id }, query: { minutes: 1, points: 2 } });
@@ -191,8 +191,8 @@ describe('metric series of a database', () => {
     });
 
     it('answers an empty series for a database still being provisioned', async () => {
-        const { user, org, project } = await seed.orgContext();
-        const database = await seedDatabase(org.id, user.id, project.id, null);
+        const { user, org } = await seed.orgContext();
+        const database = await seedDatabase(org.id, user.id, null);
 
         const res = await request(ctx.app, metricRoutes.byDatabase, { as: user.id, params: { id: database.id } });
 
@@ -202,7 +202,7 @@ describe('metric series of a database', () => {
     it('forbids the series of a database in a foreign organization', async () => {
         const owner = await seed.orgContext();
         const outsider = await seed.orgContext();
-        const database = await seedDatabase(owner.org.id, owner.user.id, owner.project.id, null);
+        const database = await seedDatabase(owner.org.id, owner.user.id, null);
 
         const res = await request(ctx.app, metricRoutes.byDatabase, { as: outsider.user.id, params: { id: database.id } });
 

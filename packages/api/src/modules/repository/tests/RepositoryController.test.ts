@@ -21,18 +21,15 @@ beforeEach(() => {
     rollbackRequests.length = 0;
 });
 
-const createRepository = (userId: number, projectId: number, body: Record<string, unknown> = {}) =>
+const createRepository = (userId: number, body: Record<string, unknown> = {}, headers?: Record<string, string>) =>
     request(ctx.app, repositoryRoutes.create, {
         as: userId,
-        body: { name: 'My App', url: 'https://github.com/acme/my-app', projectId, ...body }
+        body: { name: 'My App', url: 'https://github.com/acme/my-app', ...body },
+        headers
     });
 
-const createRepositoryThenDrain = async (
-    userId: number,
-    projectId: number,
-    body: Record<string, unknown> = {}
-) => {
-    const created = await createRepository(userId, projectId, body);
+const createRepositoryThenDrain = async (userId: number, body: Record<string, unknown> = {}) => {
+    const created = await createRepository(userId, body);
     await flushEvents();
     deploymentRequests.length = 0;
     return created;
@@ -59,9 +56,9 @@ describe('repository', () => {
     });
 
     it('creates a repository with defaults derived from the name', async () => {
-        const { user, org, project } = await seed.orgContext();
+        const { user, org } = await seed.orgContext();
 
-        const res = await createRepository(user.id, project.id);
+        const res = await createRepository(user.id);
 
         expect(res.status).toBe(201);
         expect(res.data()).toMatchObject({
@@ -73,17 +70,16 @@ describe('repository', () => {
             buildStrategy: 'exec',
             sourceType: 'github',
             userId: user.id,
-            organizationId: org.id,
-            projectId: project.id
+            organizationId: org.id
         });
 
         await flushEvents();
     });
 
     it('requests the first deployment as soon as the repository is created', async () => {
-        const { user, project } = await seed.orgContext();
+        const { user } = await seed.orgContext();
 
-        const res = await createRepository(user.id, project.id);
+        const res = await createRepository(user.id);
         await flushEvents();
 
         expect(res.status).toBe(201);
@@ -96,29 +92,29 @@ describe('repository', () => {
     });
 
     it('uses the provided alias', async () => {
-        const { user, project } = await seed.orgContext();
+        const { user } = await seed.orgContext();
 
-        const res = await createRepository(user.id, project.id, { alias: 'custom-alias' });
+        const res = await createRepository(user.id, { alias: 'custom-alias' });
 
         expect(res.status).toBe(201);
         expect(res.data().alias).toBe('custom-alias');
     });
 
     it('rejects an alias shorter than four characters', async () => {
-        const { user, project } = await seed.orgContext();
+        const { user } = await seed.orgContext();
 
-        const explicit = await createRepository(user.id, project.id, { alias: 'ab' });
+        const explicit = await createRepository(user.id, { alias: 'ab' });
         expectError(explicit, 400, 'Request::ValidationFailed');
 
-        const derived = await createRepository(user.id, project.id, { name: 'ab' });
+        const derived = await createRepository(user.id, { name: 'ab' });
         expectError(derived, 400, 'Request::ValidationFailed');
     });
 
     it('rejects a duplicate alias within the organization', async () => {
-        const { user, project } = await seed.orgContext();
+        const { user } = await seed.orgContext();
 
-        await createRepository(user.id, project.id, { alias: 'webapp' });
-        const res = await createRepository(user.id, project.id, {
+        await createRepository(user.id, { alias: 'webapp' });
+        const res = await createRepository(user.id, {
             name: 'Second App',
             url: 'https://github.com/acme/second-app',
             alias: 'webapp'
@@ -127,25 +123,35 @@ describe('repository', () => {
         expectError(res, 409, 'Repository::AliasAlreadyTaken');
     });
 
-    it('rejects create for a project outside the tenant scope', async () => {
+    it('creates the repository in the organization the request acts in', async () => {
+        const { user } = await seed.orgContext();
+        const second = await seed.org(user);
+
+        const res = await createRepository(user.id, {}, { 'x-organization-id': String(second.id) });
+
+        expect(res.status).toBe(201);
+        expect(res.data().organizationId).toBe(second.id);
+    });
+
+    it('rejects create in an organization the caller does not belong to', async () => {
         const { user } = await seed.orgContext();
         const foreign = await seed.orgContext();
 
-        const res = await createRepository(user.id, foreign.project.id);
+        const res = await createRepository(user.id, {}, { 'x-organization-id': String(foreign.org.id) });
 
-        expectError(res, 403, 'Tenancy::ProjectForbidden');
+        expectError(res, 409, 'Tenancy::OrganizationReconfigure');
     });
 
     it('lists only repositories owned by the caller', async () => {
-        const { user, project } = await seed.orgContext();
-        await createRepository(user.id, project.id, { alias: 'first-app' });
-        await createRepository(user.id, project.id, {
+        const { user } = await seed.orgContext();
+        await createRepository(user.id, { alias: 'first-app' });
+        await createRepository(user.id, {
             name: 'Second App',
             url: 'https://github.com/acme/second-app',
             alias: 'second-app'
         });
         const other = await seed.orgContext();
-        await createRepository(other.user.id, other.project.id);
+        await createRepository(other.user.id);
 
         const res = await request(ctx.app, repositoryRoutes.mine, { as: user.id });
 
@@ -157,8 +163,8 @@ describe('repository', () => {
     });
 
     it('gets a repository as its owner', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createRepository(user.id, project.id);
+        const { user } = await seed.orgContext();
+        const created = await createRepository(user.id);
 
         const res = await request(ctx.app, repositoryRoutes.get, {
             as: user.id,
@@ -169,9 +175,9 @@ describe('repository', () => {
         expect(res.data()).toMatchObject({ id: created.data().id, name: 'My App' });
     });
 
-    it('gets a repository as an org member through project access', async () => {
-        const { user, org, project } = await seed.orgContext();
-        const created = await createRepository(user.id, project.id);
+    it('gets a repository as a member of its organization', async () => {
+        const { user, org } = await seed.orgContext();
+        const created = await createRepository(user.id);
         const member = await seed.member(org);
 
         const res = await request(ctx.app, repositoryRoutes.get, {
@@ -183,9 +189,24 @@ describe('repository', () => {
         expect(res.data().id).toBe(created.data().id);
     });
 
+    it('keeps a repository out of reach of a request acting in another organization', async () => {
+        const { user, org } = await seed.orgContext();
+        const created = await createRepository(user.id);
+        const member = await seed.member(org);
+        const own = await seed.org(member);
+
+        const res = await request(ctx.app, repositoryRoutes.get, {
+            as: member.id,
+            params: { id: created.data().id },
+            headers: { 'x-organization-id': String(own.id) }
+        });
+
+        expectError(res, 403, 'Repository::Forbidden');
+    });
+
     it('forbids getting a repository for a foreign user', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createRepository(user.id, project.id);
+        const { user } = await seed.orgContext();
+        const created = await createRepository(user.id);
         const outsider = await seed.user();
 
         const res = await request(ctx.app, repositoryRoutes.get, {
@@ -208,8 +229,8 @@ describe('repository', () => {
     });
 
     it('lets a platform admin bypass repository ownership', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createRepository(user.id, project.id);
+        const { user } = await seed.orgContext();
+        const created = await createRepository(user.id);
         const admin = await seed.user(UserRole.Admin);
 
         const res = await request(ctx.app, repositoryRoutes.get, {
@@ -222,8 +243,8 @@ describe('repository', () => {
     });
 
     it('updates a repository as owner', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createRepository(user.id, project.id);
+        const { user } = await seed.orgContext();
+        const created = await createRepository(user.id);
 
         const res = await request(ctx.app, repositoryRoutes.update, {
             as: user.id,
@@ -242,8 +263,8 @@ describe('repository', () => {
     });
 
     it('requests a redeploy when build fields change', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createRepositoryThenDrain(user.id, project.id);
+        const { user } = await seed.orgContext();
+        const created = await createRepositoryThenDrain(user.id);
 
         await request(ctx.app, repositoryRoutes.update, {
             as: user.id,
@@ -262,8 +283,8 @@ describe('repository', () => {
     });
 
     it('does not request a redeploy for a port-only change', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createRepositoryThenDrain(user.id, project.id);
+        const { user } = await seed.orgContext();
+        const created = await createRepositoryThenDrain(user.id);
 
         await request(ctx.app, repositoryRoutes.update, {
             as: user.id,
@@ -276,9 +297,9 @@ describe('repository', () => {
     });
 
     it('rejects renaming to a taken alias with 409', async () => {
-        const { user, project } = await seed.orgContext();
-        await createRepository(user.id, project.id, { alias: 'webapp' });
-        const second = await createRepository(user.id, project.id, {
+        const { user } = await seed.orgContext();
+        await createRepository(user.id, { alias: 'webapp' });
+        const second = await createRepository(user.id, {
             name: 'Second App',
             url: 'https://github.com/acme/second-app',
             alias: 'second-app'
@@ -294,8 +315,8 @@ describe('repository', () => {
     });
 
     it('forbids update for a foreign user', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createRepository(user.id, project.id);
+        const { user } = await seed.orgContext();
+        const created = await createRepository(user.id);
         const outsider = await seed.user();
 
         const res = await request(ctx.app, repositoryRoutes.update, {
@@ -308,8 +329,8 @@ describe('repository', () => {
     });
 
     it('deletes a repository as owner', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createRepository(user.id, project.id);
+        const { user } = await seed.orgContext();
+        const created = await createRepository(user.id);
 
         const res = await request(ctx.app, repositoryRoutes.remove, {
             as: user.id,
@@ -321,8 +342,8 @@ describe('repository', () => {
     });
 
     it('forbids delete for a foreign user', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createRepository(user.id, project.id);
+        const { user } = await seed.orgContext();
+        const created = await createRepository(user.id);
         const outsider = await seed.user();
 
         const res = await request(ctx.app, repositoryRoutes.remove, {
@@ -335,8 +356,8 @@ describe('repository', () => {
     });
 
     it('requests a rollback for a deployment', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createRepository(user.id, project.id);
+        const { user } = await seed.orgContext();
+        const created = await createRepository(user.id);
 
         const res = await request(ctx.app, repositoryRoutes.rollback, {
             as: user.id,
@@ -356,8 +377,8 @@ describe('repository', () => {
     });
 
     it('forbids rollback for a foreign user', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createRepository(user.id, project.id);
+        const { user } = await seed.orgContext();
+        const created = await createRepository(user.id);
         const outsider = await seed.user();
 
         const res = await request(ctx.app, repositoryRoutes.rollback, {
@@ -372,8 +393,8 @@ describe('repository', () => {
 
 describe('webhook', () => {
     it('rejects a payload with an invalid signature', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createRepository(user.id, project.id);
+        const { user } = await seed.orgContext();
+        const created = await createRepository(user.id);
         const raw = JSON.stringify({ pusher: { name: 'acme' }, ref: 'refs/heads/main' });
 
         const res = await injectWebhook(created.data().id, raw, sign('a-different-body'));
@@ -383,8 +404,8 @@ describe('webhook', () => {
     });
 
     it('rejects a payload without a signature', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createRepository(user.id, project.id);
+        const { user } = await seed.orgContext();
+        const created = await createRepository(user.id);
         const raw = JSON.stringify({ pusher: { name: 'acme' }, ref: 'refs/heads/main' });
 
         const res = await injectWebhook(created.data().id, raw);
@@ -394,8 +415,8 @@ describe('webhook', () => {
     });
 
     it('accepts a signed push and requests a deployment', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createRepositoryThenDrain(user.id, project.id);
+        const { user } = await seed.orgContext();
+        const created = await createRepositoryThenDrain(user.id);
         const raw = JSON.stringify({
             pusher: { name: 'acme' },
             ref: 'refs/heads/main',
@@ -418,8 +439,8 @@ describe('webhook', () => {
     });
 
     it('tracks the repository branch', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createRepositoryThenDrain(user.id, project.id, { branch: 'develop' });
+        const { user } = await seed.orgContext();
+        const created = await createRepositoryThenDrain(user.id, { branch: 'develop' });
         const raw = JSON.stringify({ pusher: { name: 'acme' }, ref: 'refs/heads/develop', after: 'def456' });
 
         const res = await injectWebhook(created.data().id, raw, sign(raw));
@@ -431,8 +452,8 @@ describe('webhook', () => {
     });
 
     it('skips a push to another branch', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createRepositoryThenDrain(user.id, project.id);
+        const { user } = await seed.orgContext();
+        const created = await createRepositoryThenDrain(user.id);
         const raw = JSON.stringify({ pusher: { name: 'acme' }, ref: 'refs/heads/feature', after: 'abc123' });
 
         const res = await injectWebhook(created.data().id, raw, sign(raw));
@@ -445,8 +466,8 @@ describe('webhook', () => {
     });
 
     it('acknowledges payloads without a pusher', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createRepository(user.id, project.id);
+        const { user } = await seed.orgContext();
+        const created = await createRepository(user.id);
         const raw = JSON.stringify({ zen: 'ping' });
 
         const res = await injectWebhook(created.data().id, raw, sign(raw));

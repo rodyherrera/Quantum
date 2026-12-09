@@ -3,9 +3,8 @@ import { DatabaseErrors } from '@quantum/contracts/modules/database/errors';
 import { randomBytes } from 'node:crypto';
 import { v4 } from 'uuid';
 import { saveOrConflict } from '@/shared/models/saveOrConflict';
-import { assertOrg, assertProject } from '@/shared/tenancy';
+import { actingOrganizationId, assertReach } from '@/shared/tenancy';
 import { secretCipher } from '@/shared/services/SecretCipher';
-import Project from '@/modules/project/models/Project';
 import { containerAddresses } from '@/modules/docker/services/containerAddress';
 import Database from '../models/Database';
 import { DatabaseEngine, DatabaseStatus } from '@quantum/contracts/modules/database/domain';
@@ -29,9 +28,8 @@ const ENGINE_SPECS: Record<DatabaseEngine, EngineSpec> = {
 
 export default class DatabaseService{
 
-    async listForProject(tenant: Tenant, projectId: number): Promise<DatabasePayload[]>{
-        const project = await this.#resolveProject(tenant, projectId);
-        const databases = await Database.find({ where: { projectId: project.id }, order: { id: 'ASC' } });
+    async list(tenant: Tenant): Promise<DatabasePayload[]>{
+        const databases = await Database.find({ where: { organizationId: actingOrganizationId(tenant) }, order: { id: 'ASC' } });
         const addresses = await containerAddresses(databases.map((database) => database.containerId));
 
         return databases.map((database) => ({
@@ -40,8 +38,8 @@ export default class DatabaseService{
         }) as unknown as DatabasePayload);
     }
 
-    async create(userId: number, tenant: Tenant, projectId: number, input: CreateDatabaseInput): Promise<Database>{
-        const project = await this.#resolveProject(tenant, projectId);
+    async create(userId: number, tenant: Tenant, input: CreateDatabaseInput): Promise<Database>{
+        const organizationId = actingOrganizationId(tenant);
         const name = input.name.trim();
         const credentials = this.generateCredentials(input.engine);
         const connectionString = this.buildConnectionString(input.engine, credentials, this.#containerName(input.engine, name));
@@ -50,8 +48,7 @@ export default class DatabaseService{
             name,
             engine: input.engine,
             version: input.version ?? ENGINE_SPECS[input.engine].defaultVersion,
-            organizationId: project.organizationId,
-            projectId: project.id,
+            organizationId,
             userId,
             nodeId: 'local',
             status: DatabaseStatus.Pending,
@@ -77,7 +74,7 @@ export default class DatabaseService{
     async getOwned(tenant: Tenant, databaseId: number): Promise<Database>{
         const database = await Database.findOneBy({ id: databaseId });
         if(!database) throw DatabaseErrors.NotFound();
-        assertProject(tenant, database.projectId, DatabaseErrors.Forbidden);
+        assertReach(tenant, database.organizationId, DatabaseErrors.Forbidden);
         return database;
     }
 
@@ -126,13 +123,6 @@ export default class DatabaseService{
             case DatabaseEngine.Redis:
                 return `redis://:${password}@${host}:${port}`;
         }
-    }
-
-    async #resolveProject(tenant: Tenant, projectId: number): Promise<Project>{
-        const project = await Project.findOneBy({ id: projectId });
-        if(!project) throw DatabaseErrors.NotFound('Project');
-        assertOrg(tenant, project.organizationId, () => DatabaseErrors.Forbidden('Project'));
-        return project;
     }
 
     #requestProvision(

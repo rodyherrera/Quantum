@@ -6,6 +6,7 @@ import { authenticate } from '@/modules/auth/services/authenticate';
 import JWTService from '@/modules/auth/services/JWTService';
 import { ResourceChangeSubscriber } from '@/modules/resource/services/ResourceChangeSubscriber';
 import { startOrchestrator } from '@/modules/deployment/orchestrator/bootstrap';
+import { FlattenProjects1796774400000 } from '@/shared/migrations/FlattenProjects1796774400000';
 
 /*
  * Quantum runs one api process, so every event and room send already reaches every listener where it is
@@ -23,7 +24,12 @@ export const createApp = (options: Pick<ReadableOptions, 'modules'> = {}) =>
         transport: thisProcessOnly,
         authenticate,
         signTestToken: (as) => new JWTService().sign(Number(as)),
-        database: { subscribers: [ResourceChangeSubscriber] },
+        /*
+         * The schema follows the models through synchronize. A migration is for what synchronize cannot do
+         * alone, and TypeORM runs them first, so the rows already fit the schema synchronize then writes.
+         */
+        migrations: { migrations: [FlattenProjects1796774400000], tableName: 'migrations' },
+        database: { subscribers: [ResourceChangeSubscriber], migrationsRun: true },
         plugins: async (fastify) => {
             await fastify.register(multipart, { limits: { fileSize: config.maxUploadBytes } });
         },

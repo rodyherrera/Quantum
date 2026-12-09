@@ -1,8 +1,7 @@
 import { eventBus } from '@pollium/readable/events/EventBus';
 import { CodespaceErrors } from '@quantum/contracts/modules/codespace/errors';
-import { assertOrg } from '@/shared/tenancy';
+import { actingOrganizationId, assertOrg } from '@/shared/tenancy';
 import { secretCipher } from '@/shared/services/SecretCipher';
-import Project from '@/modules/project/models/Project';
 import DockerContainer from '@/modules/docker/models/DockerContainer';
 import ContainerOps from '@/modules/deployment/orchestrator/ContainerOps';
 import RepositoryService from '@/modules/repository/services/RepositoryService';
@@ -38,7 +37,6 @@ export default class CodespaceService{
         return this.#provision(await Codespace.create({
             name: `code-${repository.alias}`,
             organizationId: repository.organizationId ?? 0,
-            projectId: repository.projectId,
             userId,
             repositoryId: repository.id,
             templateInstallId: null,
@@ -61,7 +59,6 @@ export default class CodespaceService{
         return this.#provision(await Codespace.create({
             name: `code-install-${install.id}`,
             organizationId: install.organizationId ?? 0,
-            projectId: install.projectId,
             userId,
             repositoryId: null,
             templateInstallId: install.id,
@@ -113,17 +110,14 @@ export default class CodespaceService{
         return codespace;
     }
 
-    async listForProject(tenant: Tenant, projectId: number): Promise<Codespace[]>{
-        const project = await this.#projectFor(tenant, projectId);
-        return Codespace.find({ where: { projectId: project.id }, order: { id: 'ASC' } });
+    list(tenant: Tenant): Promise<Codespace[]>{
+        return Codespace.find({ where: { organizationId: actingOrganizationId(tenant) }, order: { id: 'ASC' } });
     }
 
-    async create(userId: number, tenant: Tenant, projectId: number, input: CreateCodespaceInput): Promise<Codespace>{
-        const project = await this.#projectFor(tenant, projectId);
+    async create(userId: number, tenant: Tenant, input: CreateCodespaceInput): Promise<Codespace>{
         const codespace = await Codespace.create({
             name: input.name.trim(),
-            organizationId: project.organizationId,
-            projectId: project.id,
+            organizationId: actingOrganizationId(tenant),
             userId,
             repositoryId: null,
             templateInstallId: null,
@@ -160,12 +154,5 @@ export default class CodespaceService{
 
     #requestProvision(codespaceId: number, action: 'create' | 'delete', userId: number){
         eventBus.emit('codespace.provisionRequested', { codespaceId, action, userId });
-    }
-
-    async #projectFor(tenant: Tenant, projectId: number): Promise<Project>{
-        const project = await Project.findOneBy({ id: projectId });
-        if(!project) throw CodespaceErrors.NotFound();
-        assertOrg(tenant, project.organizationId, CodespaceErrors.Forbidden);
-        return project;
     }
 }

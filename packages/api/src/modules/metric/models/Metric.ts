@@ -4,7 +4,6 @@ import BaseModel from '@/shared/models/BaseModel';
 @Entity()
 @Index(['containerId', 'ts'])
 @Index(['repositoryId', 'ts'])
-@Index(['projectId', 'ts'])
 @Index(['organizationId', 'ts'])
 @Index(['ts'])
 export default class Metric extends BaseModel{
@@ -16,9 +15,6 @@ export default class Metric extends BaseModel{
 
     @Column({ type: 'int', nullable: true })
     repositoryId!: number | null;
-
-    @Column({ type: 'int', nullable: true })
-    projectId!: number | null;
 
     @Column({ type: 'int', nullable: true })
     userId!: number | null;

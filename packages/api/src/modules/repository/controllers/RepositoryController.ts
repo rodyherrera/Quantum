@@ -36,11 +36,10 @@ export default class RepositoryController extends BaseController{
     @Middleware(RepositoryOwnershipRoute)
     update(
         @CurrentUser() userId: number,
-        @Tenant() tenant: Tenant,
         @OwnedRepository() repository: Repository,
         @Body() body: UpdateRepositoryInput
     ){
-        return this.#repositories.update(userId, tenant, repository, body);
+        return this.#repositories.update(userId, repository, body);
     }
 
     @Route(repositoryRoutes.remove)
