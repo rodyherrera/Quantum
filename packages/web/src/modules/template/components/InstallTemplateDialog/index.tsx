@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { Button, Chip, FieldError, Input, Label, TextField } from '@heroui/react';
 import Modal from '@/shared/components/Modal';
 import InlineError from '@/shared/components/InlineError';
 import EntitySelect from '@/shared/components/EntitySelect';
 import { useMutation } from '@pollium/readable-react/query/useMutation';
 import { templateInstallRoutes, templateRoutes } from '@quantum/contracts/modules/template/routes';
-import { pickProject, useProjects } from '@/modules/project/hooks/use-projects';
 import { templateCopy as copy } from '@/modules/template/utils/error-messages';
 import type { Template } from '@quantum/contracts/modules/template/domain';
 
@@ -27,21 +26,14 @@ const InstallTemplateDialog = ({ template: initial, variants = [], onClose }: In
     const navigate = useNavigate();
     const [variantId, setVariantId] = useState<number | null>(null);
     const template = variants.find((variant) => variant.id === variantId) ?? initial;
-    const projects = useProjects();
-    const [chosenProjectId, setProjectId] = useState<number | null>(null);
-    const projectId = chosenProjectId ?? pickProject(projects.data ?? [])?.id ?? null;
     const [name, setName] = useState('');
     const [inputs, setInputs] = useState<Record<string, string | number | boolean>>({});
 
-    const install = useMutation(templateRoutes.install, { invalidates: [templateInstallRoutes.listByProject] });
+    const install = useMutation(templateRoutes.install, { invalidates: [templateInstallRoutes.list] });
 
     const fields = (template?.inputsSchema ?? []).filter((def) => !def.generate);
     const generated = (template?.inputsSchema ?? []).length - fields.length;
     const services = Object.keys(template?.spec.services ?? {}).length;
-
-    const selectProject = (id: number) => {
-        setProjectId(id);
-    };
 
     const setInput = (key: string, value: string | number | boolean) => {
         setInputs((previous) => ({ ...previous, [key]: value }));
@@ -51,15 +43,15 @@ const InstallTemplateDialog = ({ template: initial, variants = [], onClose }: In
         inputs[key] !== undefined ? String(inputs[key]) : fallback !== undefined ? String(fallback) : '';
 
     const handleInstall = async () => {
-        if(projectId === null || name.trim() === '') return;
+        if(name.trim() === '') return;
 
         const installed = await install
-            .run({ path: { projectId }, body: { templateId: template?.id ?? 0, name: name.trim(), inputs } })
+            .run({ body: { templateId: template?.id ?? 0, name: name.trim(), inputs } })
             .then(() => true, () => false);
 
         if(!installed) return;
         onClose();
-        navigate(`/applications?project=${projectId}`);
+        navigate('/applications');
     };
 
     return (
@@ -99,35 +91,6 @@ const InstallTemplateDialog = ({ template: initial, variants = [], onClose }: In
                     <Label>Name</Label>
                     <Input placeholder='my-service' autoComplete='off' />
                 </TextField>
-
-                <div className='flex flex-col gap-1.5'>
-                    <Label>Project</Label>
-                    <EntitySelect
-                        items={projects.data ?? []}
-                        getKey={(project) => project.id}
-                        getLabel={(project) => project.name}
-                        value={projectId}
-                        onChange={(key) => selectProject(Number(key))}
-                        placeholder='Select a project'
-                        ariaLabel='Project'
-                        isDisabled={install.loading || projects.data === null}
-                        emptyLabel='This organization has no projects yet'
-                    />
-
-                    {projects.data !== null && projects.data.length === 0 && (
-                        <p className='text-muted'>
-                            A template installs into a project, and this organization has none yet.{' '}
-                            <RouterLink
-                                to='/projects'
-                                onClick={onClose}
-                                className='text-foreground underline underline-offset-4 hover:no-underline'
-                            >
-                                Create one in Projects
-                            </RouterLink>
-                            .
-                        </p>
-                    )}
-                </div>
 
                 <div className='flex flex-wrap gap-1.5'>
                     <Chip>
@@ -169,7 +132,7 @@ const InstallTemplateDialog = ({ template: initial, variants = [], onClose }: In
                     <Button variant='ghost' isDisabled={install.loading} onPress={onClose}>Cancel</Button>
                     <Button
                         isPending={install.loading}
-                        isDisabled={projectId === null || name.trim() === ''}
+                        isDisabled={name.trim() === ''}
                         onPress={() => { void handleInstall(); }}
                     >
                         Install

@@ -50,7 +50,7 @@ const UsageBand = ({ database, series }: { database: Database; series: MetricSer
 
 /* A backup runs in the background; the database shows Backing up until it lands in the list. */
 const BackupButton = ({ database }: { database: Database }) => {
-    const backup = useMutation(databaseRoutes.backup, { path: { id: database.id }, invalidates: [databaseRoutes.listByProject, databaseRoutes.get] });
+    const backup = useMutation(databaseRoutes.backup, { path: { id: database.id }, invalidates: [databaseRoutes.list, databaseRoutes.get] });
 
     return (
         <>

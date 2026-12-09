@@ -18,7 +18,6 @@ interface ApplicationsHeaderProps{
     kind: KindFilter;
     counts: Record<KindFilter, number>;
     filters: ApplicationsFiltersProps;
-    canAddDatabase: boolean;
     onKindChange: (kind: KindFilter) => void;
     onAddApplication: () => void;
     onAddCompose: () => void;
@@ -27,15 +26,14 @@ interface ApplicationsHeaderProps{
 }
 
 /*
- * One bar: what kind of application on the left, whose and which by name on the right, beside the
- * button that adds one. Where the page is too narrow for all of it, the project and the search drop
- * to a row of their own under the bar.
+ * One bar: what kind of application on the left, which by name on the right, beside the button that
+ * adds one. Where the page is too narrow for all of it, the search drops to a row of its own under
+ * the bar.
  */
 const ApplicationsHeader = ({
     kind,
     counts,
     filters,
-    canAddDatabase,
     onKindChange,
     onAddApplication,
     onAddCompose,
@@ -47,7 +45,7 @@ const ApplicationsHeader = ({
             title='Applications'
             actions={(
                 <>
-                    <ApplicationsFilters {...filters} className='mr-1.5 @max-[70rem]:hidden' />
+                    <ApplicationsFilters {...filters} className='mr-1.5 @max-[60rem]:hidden' />
 
                     <div className='flex'>
                         <Button size='sm' aria-label='New application' className='rounded-r-none!' onPress={onAddApplication}>
@@ -66,7 +64,7 @@ const ApplicationsHeader = ({
                             <Dropdown.Popover placement='bottom end'>
                                 <Dropdown.Menu aria-label='Deploy'>
                                     <Dropdown.Item key='compose' onAction={onAddCompose}>Deploy a stack</Dropdown.Item>
-                                    <Dropdown.Item key='database' isDisabled={!canAddDatabase} onAction={onAddDatabase}>New database</Dropdown.Item>
+                                    <Dropdown.Item key='database' onAction={onAddDatabase}>New database</Dropdown.Item>
                                     <Dropdown.Item key='template' onAction={onInstallTemplate}>Install a template</Dropdown.Item>
                                 </Dropdown.Menu>
                             </Dropdown.Popover>
@@ -83,7 +81,7 @@ const ApplicationsHeader = ({
             />
         </PageBar>
 
-        <ApplicationsFilters {...filters} className='shrink-0 border-b border-separator px-4 py-1.5 @min-[70rem]:hidden' />
+        <ApplicationsFilters {...filters} className='shrink-0 border-b border-separator px-4 py-1.5 @min-[60rem]:hidden' />
     </>
 );
 

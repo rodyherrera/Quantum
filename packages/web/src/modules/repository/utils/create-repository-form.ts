@@ -3,7 +3,6 @@ import type { IValidation } from 'typia';
 import type { CreateRepositoryInput } from '@quantum/contracts/modules/repository/http';
 
 export interface CreateRepositoryFormValues{
-    projectId: number;
     name: string;
     url: string;
     alias: string;
@@ -19,7 +18,6 @@ export interface CreateRepositoryFormValues{
 }
 
 export const CREATE_REPOSITORY_INITIAL_VALUES: CreateRepositoryFormValues = {
-    projectId: 0,
     name: '',
     url: '',
     alias: '',
@@ -72,7 +70,6 @@ export const toCreateRepositoryInput = (values: CreateRepositoryFormValues): Cre
     const port = optional(values.port);
 
     return {
-        projectId: values.projectId,
         name: values.name.trim(),
         url: values.url.trim(),
         ...(alias !== undefined ? { alias } : {}),
@@ -90,15 +87,5 @@ export const toCreateRepositoryInput = (values: CreateRepositoryFormValues): Cre
 
 const validateInput = typia.createValidate<CreateRepositoryInput>();
 
-export const validateCreateRepositoryForm = (input: unknown): IValidation<CreateRepositoryInput> => {
-    const values = input as CreateRepositoryFormValues;
-    if(values.projectId === 0){
-        return {
-            success: false,
-            data: input,
-            errors: [{ path: '$input.projectId', expected: 'a selected project', value: values.projectId }]
-        };
-    }
-
-    return validateInput(toCreateRepositoryInput(values));
-};
+export const validateCreateRepositoryForm = (input: unknown): IValidation<CreateRepositoryInput> =>
+    validateInput(toCreateRepositoryInput(input as CreateRepositoryFormValues));

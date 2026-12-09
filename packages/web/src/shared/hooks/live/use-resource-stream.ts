@@ -8,7 +8,6 @@ import { databaseRoutes } from '@quantum/contracts/modules/database/routes';
 import { deploymentRoutes } from '@quantum/contracts/modules/deployment/routes';
 import { dockerRoutes } from '@quantum/contracts/modules/docker/routes';
 import { organizationRoutes } from '@quantum/contracts/modules/organization/routes';
-import { projectRoutes } from '@quantum/contracts/modules/project/routes';
 import { repositoryRoutes } from '@quantum/contracts/modules/repository/routes';
 import { templateInstallRoutes, templateRoutes } from '@quantum/contracts/modules/template/routes';
 import type { Endpoint } from '@pollium/readable-contracts/routing';
@@ -17,21 +16,20 @@ import type { ResourceChangedFrame } from '@quantum/contracts/modules/resource/g
 type Resource = Pick<Endpoint, 'path'>;
 
 const repositories: Resource[] = [repositoryRoutes.mine, repositoryRoutes.get];
-const installs: Resource[] = [templateInstallRoutes.listByProject, templateInstallRoutes.get];
-const codespaces: Resource[] = [codespaceRoutes.listByProject, codespaceRoutes.forRepository, codespaceRoutes.forInstall];
+const installs: Resource[] = [templateInstallRoutes.list, templateInstallRoutes.get];
+const codespaces: Resource[] = [codespaceRoutes.list, codespaceRoutes.forRepository, codespaceRoutes.forInstall];
 
 /* The reads each changed entity can move. Only the queries on screen ask again; the rest when next read. */
 const READS_BY_ENTITY: Readonly<Record<string, readonly Resource[]>> = {
     Codespace: codespaces,
-    Database: [databaseRoutes.listByProject, databaseRoutes.get],
+    Database: [databaseRoutes.list, databaseRoutes.get],
     Deployment: [deploymentRoutes.listByRepository, ...repositories],
-    DockerContainer: [...repositories, ...installs, ...codespaces, databaseRoutes.listByProject, databaseRoutes.get],
+    DockerContainer: [...repositories, ...installs, ...codespaces, databaseRoutes.list, databaseRoutes.get],
     DockerImage: [dockerRoutes.resourceUsage],
     DockerNetwork: [dockerRoutes.networkUsage],
     Job: [deploymentRoutes.listByRepository],
     OrganizationMembership: [organizationRoutes.list, organizationRoutes.members],
     PortBinding: [...repositories, ...installs],
-    Project: [projectRoutes.listByOrganization],
     Repository: repositories,
     Template: [templateRoutes.list],
     TemplateInstall: installs

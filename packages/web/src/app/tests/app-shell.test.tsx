@@ -59,17 +59,17 @@ describe('the dashboard shell', () => {
     it('sends a guest to sign in, and remembers where they were going', async () => {
         vi.stubGlobal('WebSocket', SilentSocket);
         routeFetch({});
-        await open('/projects');
+        await open('/codespaces');
 
         expect(router?.state.location.pathname).toBe('/sign-in');
-        expect(router?.state.location.search).toBe('?next=%2Fprojects');
+        expect(router?.state.location.search).toBe('?next=%2Fcodespaces');
     });
 
     it('sends a user without an organization to create one first', async () => {
         vi.stubGlobal('WebSocket', SilentSocket);
         session.start('token');
         routeFetch({ 'GET /organization': [200, { data: [] }] });
-        await open('/projects');
+        await open('/codespaces');
 
         expect(router?.state.location.pathname).toBe('/onboarding');
         await shows('Create an organization');
@@ -80,15 +80,15 @@ describe('the dashboard shell', () => {
         session.start('token');
         routeFetch({
             'GET /organization': [200, { data: [ORGANIZATION] }],
-            'GET /project/organization/3': [200, { data: [] }]
+            'GET /codespace': [200, { data: [] }]
         });
-        await open('/projects');
+        await open('/codespaces');
 
-        expect(router?.state.location.pathname).toBe('/projects');
+        expect(router?.state.location.pathname).toBe('/codespaces');
         expect(useTenantStore.getState().currentOrganizationId).toBe(3);
-        await shows('No projects yet');
+        await shows('No codespaces yet');
 
-        const projects = capturedRequests.find((request) => new URL(request.url).pathname === '/project/organization/3');
-        expect(projects?.headers.get('x-organization-id')).toBe('3');
+        const codespaces = capturedRequests.find((request) => new URL(request.url).pathname === '/codespace');
+        expect(codespaces?.headers.get('x-organization-id')).toBe('3');
     }, 30_000);
 });

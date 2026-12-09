@@ -3,7 +3,6 @@ import {
     ArrowLeft,
     Building2,
     Code2,
-    FolderClosed,
     Gauge,
     Inbox,
     KeyRound,
@@ -18,7 +17,6 @@ export const navGroups: NavGroup[] = [
     {
         items: [
             { label: 'Applications', to: '/applications', icon: AppWindow },
-            { label: 'Projects', to: '/projects', icon: FolderClosed },
             { label: 'Codespaces', to: '/codespaces', icon: Code2 }
         ]
     },

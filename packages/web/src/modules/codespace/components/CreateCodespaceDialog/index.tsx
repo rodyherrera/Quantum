@@ -7,13 +7,12 @@ import { codespaceCopy } from '@/modules/codespace/utils/error-messages';
 import type { CreateCodespaceInput } from '@quantum/contracts/modules/codespace/http';
 
 interface CreateCodespaceDialogProps{
-    projectId: number;
     isOpen: boolean;
     onClose: (isOpen: boolean) => void;
 }
 
-const CreateCodespaceDialog = ({ projectId, isOpen, onClose }: CreateCodespaceDialogProps) => {
-    const create = useMutation(codespaceRoutes.create, { path: { projectId } });
+const CreateCodespaceDialog = ({ isOpen, onClose }: CreateCodespaceDialogProps) => {
+    const create = useMutation(codespaceRoutes.create);
     const form = useForm({
         initial: { name: '' } as CreateCodespaceInput,
         validate: typia.createValidate<CreateCodespaceInput>(),

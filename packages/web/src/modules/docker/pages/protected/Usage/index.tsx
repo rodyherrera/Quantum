@@ -15,7 +15,7 @@ import { dockerRoutes } from '@quantum/contracts/modules/docker/routes';
 import { serverRoutes } from '@quantum/contracts/modules/server/routes';
 import { formatBytes } from '@/shared/utils/format-bytes';
 import { rate, share } from '@/shared/utils/format-metrics';
-import type { NetworkUsageStat, ResourceUsageStat } from '@quantum/contracts/modules/docker/domain';
+import type { NetworkUsageStat, ResourceUsageStat, UsageApp } from '@quantum/contracts/modules/docker/domain';
 
 const WINDOWS = [
     { value: 15, label: '15 min' },
@@ -24,9 +24,7 @@ const WINDOWS = [
     { value: 1440, label: '24 hours' }
 ];
 
-interface ProjectUsage{
-    projectId: number;
-    projectName: string;
+interface AppUsage extends UsageApp{
     incoming: number;
     outgoing: number;
     avgCpu: number;
@@ -34,41 +32,51 @@ interface ProjectUsage{
     maxMem: number;
 }
 
-const joinUsage = (network: NetworkUsageStat[], resources: ResourceUsageStat[]): ProjectUsage[] => {
-    const byId = new Map<number, ProjectUsage>();
-    const entry = (projectId: number, projectName: string): ProjectUsage => {
-        const found = byId.get(projectId) ?? { projectId, projectName, incoming: 0, outgoing: 0, avgCpu: 0, avgMem: 0, maxMem: 0 };
-        byId.set(projectId, found);
+const keyOf = ({ kind, appId }: UsageApp): string => `${kind}-${appId}`;
+
+/* Where an app's row leads: its Overview, or the list it lives in when it has none. */
+const PAGE_OF: Record<UsageApp['kind'], (appId: number) => string> = {
+    repository: (appId) => `/repositories/${appId}/overview`,
+    install: (appId) => `/installs/${appId}/overview`,
+    database: (appId) => `/databases/${appId}/overview`,
+    codespace: () => '/codespaces'
+};
+
+const joinUsage = (network: NetworkUsageStat[], resources: ResourceUsageStat[]): AppUsage[] => {
+    const byKey = new Map<string, AppUsage>();
+    const entry = ({ kind, appId, name }: UsageApp): AppUsage => {
+        const found = byKey.get(keyOf({ kind, appId, name })) ?? { kind, appId, name, incoming: 0, outgoing: 0, avgCpu: 0, avgMem: 0, maxMem: 0 };
+        byKey.set(keyOf(found), found);
         return found;
     };
 
-    for(const stat of network) Object.assign(entry(stat.projectId, stat.projectName), { incoming: stat.incoming, outgoing: stat.outgoing });
-    for(const stat of resources) Object.assign(entry(stat.projectId, stat.projectName), { avgCpu: stat.avgCpu, avgMem: stat.avgMem, maxMem: stat.maxMem });
+    for(const stat of network) Object.assign(entry(stat), { incoming: stat.incoming, outgoing: stat.outgoing });
+    for(const stat of resources) Object.assign(entry(stat), { avgCpu: stat.avgCpu, avgMem: stat.avgMem, maxMem: stat.maxMem });
 
-    return [...byId.values()].sort((a, b) => (b.incoming + b.outgoing) - (a.incoming + a.outgoing));
+    return [...byKey.values()].sort((a, b) => (b.incoming + b.outgoing) - (a.incoming + a.outgoing));
 };
 
 const COLUMNS = 'grid-cols-[minmax(0,1fr)_4.75rem_4.75rem] sm:grid-cols-[minmax(0,1fr)_5rem_5rem_4.5rem_5.5rem]';
 
-const ProjectsTable = ({ usage }: { usage: ProjectUsage[] }) => (
-    <div role='table' aria-label='Usage by project'>
+const AppsTable = ({ usage }: { usage: AppUsage[] }) => (
+    <div role='table' aria-label='Usage by application'>
         <div role='row' className={`grid h-8 items-center gap-3 border-b border-separator px-5 text-xs font-medium text-subtle ${COLUMNS}`}>
-            <span role='columnheader'>Project</span>
+            <span role='columnheader'>Application</span>
             <span role='columnheader' className='text-right'>In</span>
             <span role='columnheader' className='text-right'>Out</span>
             <span role='columnheader' className='hidden text-right sm:block'>Avg CPU</span>
             <span role='columnheader' className='hidden text-right sm:block'>Peak memory</span>
         </div>
 
-        {usage.map((project) => (
-            <ListRow key={project.projectId} className={`px-5 ${COLUMNS}`} to={`/applications?project=${project.projectId}`} label={`Open ${project.projectName}`}>
+        {usage.map((app) => (
+            <ListRow key={keyOf(app)} className={`px-5 ${COLUMNS}`} to={PAGE_OF[app.kind](app.appId)} label={`Open ${app.name}`}>
                 <span role='cell' className='flex min-w-0 items-center gap-2'>
-                    <span className='truncate font-medium text-foreground'>{project.projectName}</span>
+                    <span className='truncate font-medium text-foreground'>{app.name}</span>
                 </span>
-                <span role='cell' className='text-right tabular-nums text-foreground'>{formatBytes(project.incoming)}</span>
-                <span role='cell' className='text-right tabular-nums text-foreground'>{formatBytes(project.outgoing)}</span>
-                <span role='cell' className='hidden text-right tabular-nums text-muted sm:block'>{rate(project.avgCpu)}%</span>
-                <span role='cell' className='hidden text-right tabular-nums text-muted sm:block'>{formatBytes(project.maxMem)}</span>
+                <span role='cell' className='text-right tabular-nums text-foreground'>{formatBytes(app.incoming)}</span>
+                <span role='cell' className='text-right tabular-nums text-foreground'>{formatBytes(app.outgoing)}</span>
+                <span role='cell' className='hidden text-right tabular-nums text-muted sm:block'>{rate(app.avgCpu)}%</span>
+                <span role='cell' className='hidden text-right tabular-nums text-muted sm:block'>{formatBytes(app.maxMem)}</span>
             </ListRow>
         ))}
     </div>
@@ -114,8 +122,9 @@ const Usage = () => {
     }
 
     const usage = joinUsage(network.data ?? [], resources.data ?? []);
-    const incoming = usage.reduce((total, project) => total + project.incoming, 0);
-    const outgoing = usage.reduce((total, project) => total + project.outgoing, 0);
+    const incoming = usage.reduce((total, app) => total + app.incoming, 0);
+    const outgoing = usage.reduce((total, app) => total + app.outgoing, 0);
+    const across = `Across ${usage.length} ${usage.length === 1 ? 'application' : 'applications'}`;
     const transferred = incoming + outgoing;
     const peak = [...usage].sort((a, b) => b.maxMem - a.maxMem)[0];
     const busiest = [...usage].sort((a, b) => b.avgCpu - a.avgCpu)[0];
@@ -133,32 +142,32 @@ const Usage = () => {
                     isEmpty={usage.length === 0}
                     empty={{
                         title: 'No usage yet',
-                        description: 'Transfer, CPU and memory per project appear here once your projects have running containers.'
+                        description: 'Transfer, CPU and memory per application appear here once your applications have running containers.'
                     }}
                 >
                     <StatBand columns={4}>
-                        <StatTile label='Transferred in' value={formatBytes(incoming)} hint={`Across ${usage.length} ${usage.length === 1 ? 'project' : 'projects'}`} />
-                        <StatTile label='Transferred out' value={formatBytes(outgoing)} hint={`Across ${usage.length} ${usage.length === 1 ? 'project' : 'projects'}`} />
-                        <StatTile label='Peak memory' value={formatBytes(peak?.maxMem ?? 0)} hint={peak === undefined ? 'No memory samples' : `Highest of any project · ${peak.projectName}`} />
+                        <StatTile label='Transferred in' value={formatBytes(incoming)} hint={across} />
+                        <StatTile label='Transferred out' value={formatBytes(outgoing)} hint={across} />
+                        <StatTile label='Peak memory' value={formatBytes(peak?.maxMem ?? 0)} hint={peak === undefined ? 'No memory samples' : `Highest of any application · ${peak.name}`} />
                         <StatTile
-                            label='Busiest project'
-                            value={busiest === undefined ? '—' : busiest.projectName}
+                            label='Busiest application'
+                            value={busiest === undefined ? '—' : busiest.name}
                             hint={busiest === undefined ? 'No CPU samples' : `${rate(busiest.avgCpu)}% average CPU`}
                         />
                     </StatBand>
 
                     <BoardSplit layout='main'>
-                        <BoardSection title='Projects' meta={`${usage.length} ${usage.length === 1 ? 'project' : 'projects'}`} flush>
-                            <ProjectsTable usage={usage} />
+                        <BoardSection title='Applications' meta={`${usage.length} ${usage.length === 1 ? 'application' : 'applications'}`} flush>
+                            <AppsTable usage={usage} />
                         </BoardSection>
 
                         <BoardSection title='Share of transfer' meta='In and out'>
                             <MeterList
-                                entries={usage.map((project) => ({
-                                    key: String(project.projectId),
-                                    label: project.projectName,
-                                    value: project.incoming + project.outgoing,
-                                    display: share(project.incoming + project.outgoing, transferred)
+                                entries={usage.map((app) => ({
+                                    key: keyOf(app),
+                                    label: app.name,
+                                    value: app.incoming + app.outgoing,
+                                    display: share(app.incoming + app.outgoing, transferred)
                                 }))}
                             />
                             <ServerHealth />

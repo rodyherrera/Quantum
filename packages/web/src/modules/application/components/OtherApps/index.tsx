@@ -1,28 +1,20 @@
 import { NavLink } from 'react-router-dom';
 import { cn } from '@heroui/react';
 import { useSidebarStore } from '@/shared/store/sidebar';
-import { useProjects } from '@/modules/project/hooks/use-projects';
 import { SidebarHeading } from '@/shared/components/layout/AppSidebar';
 import { navItemClass } from '@/shared/components/layout/sidebar-classes';
+import type { EntityLink } from '@/app/navigation/use-entity-nav';
 
 const MAX = 8;
 
-interface EntityShortcutsProps{
-    projectId: number | null;
-    links: { key: string; label: string; to: string }[];
-}
-
-/* The other applications of the open one's project, under its own sections in the sidebar. */
-const EntityShortcuts = ({ projectId, links }: EntityShortcutsProps) => {
+/* The organization's other applications, under the open one's own sections in the sidebar. */
+const OtherApps = ({ links }: { links: EntityLink[] }) => {
     const collapsed = useSidebarStore((state) => state.collapsed);
-    const projects = useProjects();
     if(collapsed || links.length === 0) return null;
-
-    const project = (projects.data ?? []).find((entry) => entry.id === projectId);
 
     return (
         <div className='hidden flex-col gap-px lg:flex'>
-            <SidebarHeading label={project === undefined ? 'In this project' : `Other apps in ${project.name}`} collapsed={false} />
+            <SidebarHeading label='Other apps' collapsed={false} />
 
             {links.slice(0, MAX).map((link) => (
                 <NavLink key={link.key} to={link.to} title={link.label} className={({ isActive }) => cn(navItemClass(isActive, false), 'lg:pl-[2.0625rem]')}>
@@ -33,4 +25,4 @@ const EntityShortcuts = ({ projectId, links }: EntityShortcutsProps) => {
     );
 };
 
-export default EntityShortcuts;
+export default OtherApps;

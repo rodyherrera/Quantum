@@ -10,7 +10,7 @@ const Onboarding = () => {
             <section className='flex w-full max-w-sm flex-col gap-5'>
                 <header className='flex flex-col items-center gap-1.5 text-center'>
                     <h2 className='text-xl font-semibold tracking-[-0.015em] text-foreground'>Create an organization</h2>
-                    <p className='text-muted'>Organizations hold your applications, projects and teammates. Create one to get started.</p>
+                    <p className='text-muted'>Organizations hold your applications and teammates. Create one to get started.</p>
                 </header>
 
                 <div className='rounded-lg border border-separator bg-surface p-4'>

@@ -11,7 +11,7 @@ import type { Database } from '@quantum/contracts/modules/database/domain';
 import type { MetricSeries } from '@quantum/contracts/modules/metric/domain';
 
 const DATABASE: Database = {
-    id: 9, name: 'orders', engine: DatabaseEngine.Postgres, version: '16-alpine', organizationId: 3, projectId: 7, userId: 1,
+    id: 9, name: 'orders', engine: DatabaseEngine.Postgres, version: '16-alpine', organizationId: 3, userId: 1,
     nodeId: 'local', status: DatabaseStatus.Running, containerId: 41, address: { ip: '10.9.0.7', hostname: 'orders' },
     backups: [
         { id: 'b1', path: '/backups/b1.dump', sizeBytes: 2048, createdAt: '2026-11-01T10:00:00.000Z' },

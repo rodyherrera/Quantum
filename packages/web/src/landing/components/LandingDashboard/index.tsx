@@ -9,8 +9,6 @@ import { DEMO_ROWS } from '@/landing/utils/demo/applications';
 import { DEMO_ORGANIZATION, DEMO_USER } from '@/landing/utils/demo/entities';
 import { IDLE, IDLE_ROW_ACTIONS } from '@/landing/utils/demo/idle';
 
-const PROJECTS = [{ id: 1, name: 'Production' }];
-
 const COUNTS = countKinds(DEMO_ROWS);
 
 const LandingDashboard = () => (
@@ -26,8 +24,7 @@ const LandingDashboard = () => (
             <ApplicationsHeader
                 kind='all'
                 counts={COUNTS}
-                filters={{ projects: PROJECTS, projectId: 1, search: '', onProjectChange: IDLE, onSearchChange: IDLE }}
-                canAddDatabase
+                filters={{ search: '', onSearchChange: IDLE }}
                 onKindChange={IDLE}
                 onAddApplication={IDLE}
                 onAddCompose={IDLE}

@@ -71,8 +71,7 @@ describe('repository picker', () => {
     const stub = () => {
         routeFetch({
             'GET /github/account': [200, { data: ACCOUNT }],
-            'GET /github/repository': [200, { data: REPOS }],
-            'GET /project/organization/1': [200, { data: [] }]
+            'GET /github/repository': [200, { data: REPOS }]
         });
     };
 
