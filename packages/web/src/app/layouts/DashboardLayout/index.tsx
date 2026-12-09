@@ -33,7 +33,7 @@ const DashboardLayout = () => {
                 shortcuts={entity === null ? <ProjectShortcuts /> : <EntityShortcuts projectId={entity.projectId} links={entity.others} />}
             />
 
-            <main className='page-view animate-enter flex min-w-0 flex-1 flex-col overflow-y-auto border-l border-separator bg-background lg:my-2 lg:mr-2 lg:rounded-[0.625rem] lg:border'>
+            <main className='page-view animate-enter @container flex min-w-0 flex-1 flex-col overflow-y-auto border-l border-separator bg-background lg:my-2 lg:mr-2 lg:rounded-[0.625rem] lg:border'>
                 <Outlet />
             </main>
 

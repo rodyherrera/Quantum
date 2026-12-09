@@ -1,21 +1,19 @@
-import { Input, Label, TextField } from '@heroui/react';
-import { Search } from 'lucide-react';
+import { cn } from '@heroui/react';
 import EntitySelect from '@/shared/components/EntitySelect';
-import type { Project } from '@quantum/contracts/modules/project/domain';
+import SearchInput from '@/shared/components/forms/SearchInput';
 
-interface ApplicationsFiltersProps{
-    projects: Pick<Project, 'id' | 'name'>[];
+export interface ApplicationsFiltersProps{
+    projects: { id: number; name: string }[];
     projectId: number | null;
     search: string;
-    shown: number;
-    total: number;
     onProjectChange: (projectId: number) => void;
     onSearchChange: (search: string) => void;
 }
 
-const ApplicationsFilters = ({ projects, projectId, search, shown, total, onProjectChange, onSearchChange }: ApplicationsFiltersProps) => (
-    <div className='flex min-h-10 shrink-0 flex-wrap items-center gap-2 border-b border-separator px-4 py-1.5'>
-        <div className='w-48'>
+/* Whose applications, and which of them by name. The page bar holds it, or the row under it when the bar is too narrow. */
+const ApplicationsFilters = ({ projects, projectId, search, onProjectChange, onSearchChange, className }: ApplicationsFiltersProps & { className?: string }) => (
+    <div className={cn('flex min-w-0 items-center gap-1.5', className)}>
+        <div className='w-36 shrink-0'>
             <EntitySelect
                 items={projects}
                 getKey={(project) => project.id}
@@ -27,13 +25,7 @@ const ApplicationsFilters = ({ projects, projectId, search, shown, total, onProj
             />
         </div>
 
-        <TextField value={search} onChange={onSearchChange} validationBehavior='aria' className='relative w-56'>
-            <Label className='sr-only'>Search</Label>
-            <Search aria-hidden='true' className='pointer-events-none absolute left-2.5 top-1/2 z-[1] size-3.5 -translate-y-1/2 text-subtle' />
-            <Input placeholder='Search by name' autoComplete='off' className='pl-8' />
-        </TextField>
-
-        <span className='ml-auto text-xs tabular-nums text-subtle'>{shown === total ? `${total} applications` : `${shown} of ${total}`}</span>
+        <SearchInput label='Search applications' value={search} onChange={onSearchChange} placeholder='Search by name' className='w-48 min-w-0 shrink' />
     </div>
 );
 
