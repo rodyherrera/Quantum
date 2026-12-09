@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupTemplates } from '@/modules/template/utils/catalogue-groups';
+import { groupTemplates, OTHER_SHELF, shelfCounts, shelfOf } from '@/modules/template/utils/catalogue-groups';
 import { TemplateSource } from '@quantum/contracts/modules/template/domain';
 import type { Template, TemplateCatalogue } from '@quantum/contracts/modules/template/domain';
 
@@ -38,5 +38,30 @@ describe('groupTemplates', () => {
         const [group] = groupTemplates([template('kanboard', { logo: 'https://raw.example/kanboard.png' }, 1, 'https://cdn.example/kanboard.webp')]);
 
         expect(group).toMatchObject({ icon: 'https://cdn.example/kanboard.webp', logo: 'https://raw.example/kanboard.png' });
+    });
+});
+
+describe('shelves', () => {
+    it('puts each tag on one of a dozen shelves, the particular ones first', () => {
+        expect(shelfOf('Generative Artificial Intelligence')).toBe('AI');
+        expect(shelfOf('Note-taking & Editors')).toBe('Documents');
+        expect(shelfOf('Postgres')).toBe('Databases');
+        expect(shelfOf('S3')).toBe('Files');
+        expect(shelfOf('Software Development')).toBe('Developer tools');
+        expect(shelfOf('Customer Relationship Management')).toBe('Business');
+        expect(shelfOf('Blogging Platforms')).toBe('Content');
+        expect(shelfOf('Miscellaneous')).toBe(OTHER_SHELF);
+    });
+
+    it('counts the shelves largest first, with Other last', () => {
+        const groups = groupTemplates([
+            template('ghost', { tags: ['Blogging Platforms'] }),
+            template('strapi', { tags: ['Content Management Systems'] }),
+            template('misc', { tags: [] }),
+            template('memos', { tags: ['Note-taking & Editors'] })
+        ]);
+
+        expect(groups.find((group) => group.key === 'misc')?.shelves).toEqual([OTHER_SHELF]);
+        expect(shelfCounts(groups)).toEqual([['Content', 2], ['Documents', 1], [OTHER_SHELF, 1]]);
     });
 });
