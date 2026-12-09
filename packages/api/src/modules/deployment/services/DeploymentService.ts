@@ -2,6 +2,7 @@ import { DeploymentErrors } from '@quantum/contracts/modules/deployment/errors';
 import Deployment from '../models/Deployment';
 import Repository from '@/modules/repository/models/Repository';
 import RepositoryService from '@/modules/repository/services/RepositoryService';
+import { reachOf } from '@/shared/tenancy';
 import OrchestratorService from '../orchestrator/OrchestratorService';
 import type { Tenant } from '@/modules/organization/contracts/types/fastify';
 import type { UpdateDeploymentInput } from '@quantum/contracts/modules/deployment/http';
@@ -33,7 +34,7 @@ export default class DeploymentService{
         const deployment = await Deployment.findOneBy({ id });
         if(!deployment) throw DeploymentErrors.NotFound();
         if(tenant.isPlatformAdmin || deployment.userId === userId) return deployment;
-        if(await this.#projectVisible(tenant, deployment.repositoryId)) return deployment;
+        if(await this.#repositoryInReach(tenant, deployment.repositoryId)) return deployment;
         throw DeploymentErrors.Forbidden();
     }
 
@@ -54,8 +55,8 @@ export default class DeploymentService{
         await deployment.remove();
     }
 
-    async #projectVisible(tenant: Tenant, repositoryId: number): Promise<boolean>{
+    async #repositoryInReach(tenant: Tenant, repositoryId: number): Promise<boolean>{
         const repository = await Repository.findOneBy({ id: repositoryId });
-        return repository !== null && tenant.projectIds.includes(repository.projectId);
+        return repository !== null && repository.organizationId !== null && reachOf(tenant).includes(repository.organizationId);
     }
 }

@@ -11,7 +11,7 @@ import type { StackMetricSeries } from '@quantum/contracts/modules/metric/domain
 import type { TemplateInstall } from '@quantum/contracts/modules/template/domain';
 
 const INSTALL: TemplateInstall = {
-    id: 4, templateId: null, compose: null, name: 'pollium', organizationId: 3, projectId: 7, userId: 1,
+    id: 4, templateId: null, compose: null, name: 'pollium', organizationId: 3, userId: 1,
     nodeId: 'local', status: TemplateInstallStatus.Running, networkId: 2, environment: {}, source: null,
     services: [
         { name: 'web', kind: 'app', image: 'ghcr.io/pollium/web:main', containerId: 31, address: null, ports: [{ internalPort: 3000, externalPort: 20001, protocol: 'tcp' }] },

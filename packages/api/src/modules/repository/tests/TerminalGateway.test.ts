@@ -27,10 +27,10 @@ const connectTerminal = (app: FastifyInstance, repositoryId: number, userId: num
         headers: { 'sec-websocket-protocol': token(userId) }
     });
 
-const createRepository = async (userId: number, projectId: number): Promise<number> => {
+const createRepository = async (userId: number): Promise<number> => {
     const res = await request(ctx.app, repositoryRoutes.create, {
         as: userId,
-        body: { name: 'My App', url: 'https://github.com/acme/my-app', projectId }
+        body: { name: 'My App', url: 'https://github.com/acme/my-app' }
     });
     expect(res.status).toBe(201);
     return res.data().id;
@@ -83,8 +83,8 @@ describe('terminal gateway', () => {
     });
 
     it('accepts the token passed as a query fallback', async () => {
-        const { user, project } = await seed.orgContext();
-        const repositoryId = await createRepository(user.id, project.id);
+        const { user } = await seed.orgContext();
+        const repositoryId = await createRepository(user.id);
 
         const socket = await ctx.app.injectWS(`/repository/${repositoryId}/terminal?token=${token(user.id)}`);
         const inbox = createInbox(socket);
@@ -97,7 +97,7 @@ describe('terminal gateway', () => {
     it('denies terminals on repositories the caller cannot access', async () => {
         const owner = await seed.orgContext();
         const stranger = await seed.orgContext();
-        const repositoryId = await createRepository(owner.user.id, owner.project.id);
+        const repositoryId = await createRepository(owner.user.id);
 
         const socket = await connectTerminal(ctx.app, repositoryId, stranger.user.id);
         const inbox = createInbox(socket);
@@ -108,8 +108,8 @@ describe('terminal gateway', () => {
     });
 
     it('reports a missing container to the owner instead of reaching docker', async () => {
-        const { user, project } = await seed.orgContext();
-        const repositoryId = await createRepository(user.id, project.id);
+        const { user } = await seed.orgContext();
+        const repositoryId = await createRepository(user.id);
 
         const socket = await connectTerminal(ctx.app, repositoryId, user.id);
         const inbox = createInbox(socket);
@@ -122,7 +122,7 @@ describe('terminal gateway', () => {
     it('lets a platform admin join a foreign repository', async () => {
         const owner = await seed.orgContext();
         const admin = await seed.user(UserRole.Admin);
-        const repositoryId = await createRepository(owner.user.id, owner.project.id);
+        const repositoryId = await createRepository(owner.user.id);
 
         const socket = await connectTerminal(ctx.app, repositoryId, admin.id);
         const inbox = createInbox(socket);
@@ -133,8 +133,8 @@ describe('terminal gateway', () => {
     });
 
     it('rejects malformed frames', async () => {
-        const { user, project } = await seed.orgContext();
-        const repositoryId = await createRepository(user.id, project.id);
+        const { user } = await seed.orgContext();
+        const repositoryId = await createRepository(user.id);
 
         const socket = await connectTerminal(ctx.app, repositoryId, user.id);
         const inbox = createInbox(socket);
@@ -152,8 +152,8 @@ describe('terminal gateway', () => {
     });
 
     it('pipes frames between the client and the terminal session', async () => {
-        const { user, project } = await seed.orgContext();
-        const repositoryId = await createRepository(user.id, project.id);
+        const { user } = await seed.orgContext();
+        const repositoryId = await createRepository(user.id);
 
         const stub = new StubTerminalSessions();
         const app = Fastify();

@@ -35,22 +35,21 @@ const collect = <T>(event: keyof EventMap): T[] => {
     return received;
 };
 
-const createCompose = (userId: number, projectId: number, compose = COMPOSE, name = 'shop') =>
-    request(ctx.app, templateInstallRoutes.createCompose, { as: userId, params: { projectId }, body: { name, compose } });
+const createCompose = (userId: number, compose = COMPOSE, name = 'shop') =>
+    request(ctx.app, templateInstallRoutes.createCompose, { as: userId, body: { name, compose } });
 
 describe('compose installs', () => {
     it('creates an install that owns its spec and starts provisioning it', async () => {
-        const { user, org, project } = await seed.orgContext();
+        const { user, org } = await seed.orgContext();
         const installed = collect<TemplateInstalledPayload>('template.installed');
 
-        const res = await createCompose(user.id, project.id);
+        const res = await createCompose(user.id);
 
         expect(res.status).toBe(201);
         expect(res.data()).toMatchObject({
             name: 'shop',
             templateId: null,
             compose: COMPOSE,
-            projectId: project.id,
             organizationId: org.id,
             status: TemplateInstallStatus.Pending,
             services: [],
@@ -62,31 +61,30 @@ describe('compose installs', () => {
         expect(row?.spec?.services.web).toMatchObject({ image: 'nginx:1.27', depends_on: ['api'] });
 
         await flushEvents();
-        expect(installed).toEqual([{ templateInstallId: res.data().id, projectId: project.id, templateId: null, userId: user.id }]);
+        expect(installed).toEqual([{ templateInstallId: res.data().id, templateId: null, userId: user.id }]);
     });
 
     it('rejects a compose file it cannot deploy, naming the reason', async () => {
-        const { user, project } = await seed.orgContext();
+        const { user } = await seed.orgContext();
 
-        const invalid = await createCompose(user.id, project.id, 'services: {}');
+        const invalid = await createCompose(user.id, 'services: {}');
         expectError(invalid, 400, 'TemplateInstall::InvalidCompose:services');
 
-        const unsupported = await createCompose(user.id, project.id, 'services:\n  web:\n    build: .\n');
+        const unsupported = await createCompose(user.id, 'services:\n  web:\n    build: .\n');
         expectError(unsupported, 400, 'TemplateInstall::UnsupportedCompose:build:web');
     });
 
-    it('forbids the viewer role and foreign projects', async () => {
+    it('forbids the viewer role, and a caller in no organization', async () => {
         const viewer = await seed.orgContext(OrganizationRole.Viewer);
-        expectError(await createCompose(viewer.user.id, viewer.project.id), 403, 'Tenancy::InsufficientPermissions');
+        expectError(await createCompose(viewer.user.id), 403, 'Tenancy::InsufficientPermissions');
 
-        const { project } = await seed.orgContext();
         const outsider = await seed.user();
-        expectError(await createCompose(outsider.id, project.id), 403, 'TemplateInstall::Forbidden');
+        expectError(await createCompose(outsider.id), 404, 'Tenancy::OrganizationNotFound');
     });
 
     it('lets the owner edit the compose file, and refuses it on a template install', async () => {
-        const { user, org, project } = await seed.orgContext();
-        const created = await createCompose(user.id, project.id);
+        const { user, org } = await seed.orgContext();
+        const created = await createCompose(user.id);
 
         const edited = COMPOSE.replace('nginx:1.27', 'nginx:1.28');
         const res = await request(ctx.app, templateInstallRoutes.updateCompose, {
@@ -107,7 +105,7 @@ describe('compose installs', () => {
             inputsSchema: [{ key: 'MAXMEMORY', label: 'Max memory', type: 'string', default: '256mb' }]
         }).save();
         const fromTemplate = await request(ctx.app, templateRoutes.install, {
-            as: user.id, params: { projectId: project.id }, body: { templateId: template.id, name: 'cache' }
+            as: user.id, body: { templateId: template.id, name: 'cache' }
         });
         expect(fromTemplate.data().organizationId).toBe(org.id);
 
@@ -118,8 +116,8 @@ describe('compose installs', () => {
     });
 
     it('reads the effective environment per service and stores overrides that win over the file', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createCompose(user.id, project.id);
+        const { user } = await seed.orgContext();
+        const created = await createCompose(user.id);
         const id = created.data().id;
 
         const before = await request(ctx.app, templateInstallRoutes.environment, { as: user.id, params: { id } });
@@ -151,7 +149,7 @@ describe('compose installs', () => {
     });
 
     it('resolves template inputs into the environment a template install reports', async () => {
-        const { user, project } = await seed.orgContext();
+        const { user } = await seed.orgContext();
         const template = await Template.create({
             name: 'Redis', slug: 'redis', description: null, icon: null, website: null,
             source: TemplateSource.Builtin, organizationId: null,
@@ -159,7 +157,7 @@ describe('compose installs', () => {
             inputsSchema: [{ key: 'MAXMEMORY', label: 'Max memory', type: 'string', default: '256mb' }]
         }).save();
         const installed = await request(ctx.app, templateRoutes.install, {
-            as: user.id, params: { projectId: project.id }, body: { templateId: template.id, name: 'cache', inputs: { MAXMEMORY: '1gb' } }
+            as: user.id, body: { templateId: template.id, name: 'cache', inputs: { MAXMEMORY: '1gb' } }
         });
 
         const res = await request(ctx.app, templateInstallRoutes.environment, { as: user.id, params: { id: installed.data().id } });
@@ -168,8 +166,8 @@ describe('compose installs', () => {
     });
 
     it('queues a fresh provisioning run on redeploy', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createCompose(user.id, project.id);
+        const { user } = await seed.orgContext();
+        const created = await createCompose(user.id);
         await flushEvents();
         const installed = collect<TemplateInstalledPayload>('template.installed');
 
@@ -182,8 +180,8 @@ describe('compose installs', () => {
     });
 
     it('renames a stack from its title, refusing empty names and viewers', async () => {
-        const { user, org, project } = await seed.orgContext();
-        const created = await createCompose(user.id, project.id);
+        const { user, org } = await seed.orgContext();
+        const created = await createCompose(user.id);
         expect(created.status).toBe(201);
         const id = created.data().id;
         const viewer = await seed.member(org, OrganizationRole.Viewer);

@@ -21,7 +21,7 @@ beforeEach(async () => {
 
     const created = await request(ctx.app, repositoryRoutes.create, {
         as: user.id,
-        body: { name: 'MonteGordo', url: 'https://github.com/acme/monte-gordo', projectId: context.project.id }
+        body: { name: 'MonteGordo', url: 'https://github.com/acme/monte-gordo' }
     });
     repositoryId = created.data().id;
 });

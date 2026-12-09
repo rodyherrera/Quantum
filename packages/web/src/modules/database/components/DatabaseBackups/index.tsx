@@ -11,7 +11,7 @@ import { formatBytes } from '@/shared/utils/format-bytes';
 import { formatAgo, formatDate } from '@/shared/utils/format-date';
 import type { Database, DatabaseBackup } from '@quantum/contracts/modules/database/domain';
 
-const REFRESHES = [databaseRoutes.listByProject, databaseRoutes.get];
+const REFRESHES = [databaseRoutes.list, databaseRoutes.get];
 
 /* Every backup of a database, newest first, each one a click away from being restored. */
 const DatabaseBackups = ({ database }: { database: Database }) => {

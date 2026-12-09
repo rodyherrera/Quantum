@@ -11,7 +11,6 @@ export enum CodespaceStatus{
 export interface Codespace extends BaseEntity{
     name: string;
     organizationId: number;
-    projectId: number;
     userId: number;
     repositoryId: number | null;
     templateInstallId: number | null;

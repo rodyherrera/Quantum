@@ -11,7 +11,6 @@ import CodespaceHandler from './handlers/CodespaceHandler';
 import RepositoryTeardownHandler from './handlers/RepositoryTeardownHandler';
 import MetricsHandler from './handlers/MetricsHandler';
 import OrgCascadeHandler from './handlers/OrgCascadeHandler';
-import ProjectCascadeHandler from './handlers/ProjectCascadeHandler';
 
 export const buildHandlerMap = (): JobHandlerMap => ({
     [JobType.Deploy]: (job) => new DeployHandler().run(job),
@@ -32,6 +31,5 @@ export const buildHandlerMap = (): JobHandlerMap => ({
     [JobType.CodespaceProvision]: (job) => new CodespaceHandler().run(job),
     [JobType.CodespaceDelete]: (job) => new CodespaceHandler().run(job),
     [JobType.RepositoryTeardown]: (job) => new RepositoryTeardownHandler().run(job),
-    [JobType.OrgCascadeDelete]: (job) => new OrgCascadeHandler().run(job),
-    [JobType.ProjectCascadeDelete]: (job) => new ProjectCascadeHandler().run(job)
+    [JobType.OrgCascadeDelete]: (job) => new OrgCascadeHandler().run(job)
 });

@@ -30,13 +30,13 @@ const collect = <T>(event: keyof EventMap): T[] => {
     return received;
 };
 
-const repositoryOf = async ({ user, org, project }: OrgContext, deployed: boolean) => {
+const repositoryOf = async ({ user, org }: OrgContext, deployed: boolean) => {
     const repository = await Repository.create({
         name: 'Shop', alias: 'shop', owner: null, branch: 'main', webhookId: null,
         buildCommand: '', installCommand: '', startCommand: 'npm start', rootDirectory: '/',
         framework: null, runtime: 'node', runtimeVersion: null, outputDirectory: null,
         dockerfilePath: null, image: null, url: 'https://github.com/acme/shop', port: 3000,
-        userId: user.id, organizationId: org.id, projectId: project.id
+        userId: user.id, organizationId: org.id
     }).save();
     if(!deployed) return repository;
 
@@ -74,8 +74,7 @@ describe('per-application workspaces', () => {
         const opened = await request(ctx.app, codespaceRoutes.openForRepository, { as: context.user.id, params: { repositoryId: repository.id } });
         expect(opened.status).toBe(200);
         expect(opened.data()).toMatchObject({
-            name: 'code-shop', repositoryId: repository.id, templateInstallId: null,
-            projectId: context.project.id, organizationId: context.org.id, status: CodespaceStatus.Pending
+            name: 'code-shop', repositoryId: repository.id, templateInstallId: null, organizationId: context.org.id, status: CodespaceStatus.Pending
         });
 
         const again = await request(ctx.app, codespaceRoutes.openForRepository, { as: context.user.id, params: { repositoryId: repository.id } });
@@ -103,10 +102,10 @@ describe('per-application workspaces', () => {
     });
 
     it('opens a workspace over the volumes of a running stack', async () => {
-        const { user, org, project } = await seed.orgContext();
+        const { user, org } = await seed.orgContext();
         const install = await TemplateInstall.create({
             templateId: null, compose: 'services:\n  api:\n    image: nginx\n', spec: { services: { api: { image: 'nginx' } } },
-            name: 'stack', organizationId: org.id, projectId: project.id, userId: user.id, nodeId: 'local',
+            name: 'stack', organizationId: org.id, userId: user.id, nodeId: 'local',
             inputsEnc: null, environment: {}, status: TemplateInstallStatus.Running,
             services: [{ name: 'api', kind: 'app', image: 'nginx', containerId: 41, ports: [], address: null }]
         }).save();

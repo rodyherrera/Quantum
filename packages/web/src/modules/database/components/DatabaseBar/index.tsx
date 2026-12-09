@@ -17,7 +17,7 @@ const DatabaseBar = ({ title, ...slots }: DatabaseBarProps) => {
         <PageBar
             title={title}
             trail={[
-                { label: 'Applications', to: `/applications?project=${database.projectId}` },
+                { label: 'Applications', to: '/applications' },
                 { label: database.name, to: `/databases/${database.id}/overview` }
             ]}
             {...slots}

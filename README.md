@@ -80,9 +80,9 @@ is compiled into the web bundle, so the web image needs the rebuild.
 
 ## Using Quantum
 
-Everything belongs to an organization; members are owners, admins, members or viewers. Inside
-an organization, projects group applications, and every application lives in a project. The
-sidebar lists your projects under the navigation, and each one opens Applications filtered to it.
+Everything belongs to an organization; members are owners, admins, members or viewers. Every
+application of an organization sits in one list, side by side, and inside one the sidebar keeps
+the others a click away.
 **⌘K** (**Ctrl+K**) opens a palette that jumps to any page, starts a deploy or switches the theme.
 
 ![Settings: account, password, organization and team](/screenshots/account.png)
@@ -174,10 +174,11 @@ per second. A repository adds its latest deployments, and a database its connect
 backups, each one a click from being restored. A stack charts its services added up, and lists what
 each service uses on its own; picking one charts that service alone.
 
-![Usage: transfer, CPU and peak memory per project over a time window](/screenshots/usage.png)
+![Usage: transfer, CPU and peak memory per application over a time window](/screenshots/usage.png)
 
-**Usage** adds up transfer, CPU and peak memory per project over the last 15 minutes, hour, 6 hours
-or 24 hours, next to each project's share of the transfer and the server's own CPU and memory.
+**Usage** adds up transfer, CPU and peak memory per application over the last 15 minutes, hour,
+6 hours or 24 hours, a stack's services as one, next to each application's share of the transfer
+and the server's own CPU and memory.
 
 ![Events: every step Quantum took, with its source and time](/screenshots/events.png)
 

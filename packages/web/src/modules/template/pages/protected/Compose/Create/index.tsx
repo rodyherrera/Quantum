@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { Button, Input, TextField } from '@heroui/react';
 import PageBar from '@/shared/components/layout/PageBar';
 import PageBody from '@/shared/components/layout/PageBody';
@@ -18,7 +18,6 @@ import { useQuery } from '@pollium/readable-react/query/useQuery';
 import { useMutation } from '@pollium/readable-react/query/useMutation';
 import { templateInstallRoutes } from '@quantum/contracts/modules/template/routes';
 import { githubRoutes } from '@quantum/contracts/modules/github/routes';
-import { pickProject, useProjects } from '@/modules/project/hooks/use-projects';
 import { useGithubRepositories } from '@/modules/github/hooks/use-github-repositories';
 import { composeErrorMessage } from '@/modules/template/utils/compose-error';
 import { COMPOSE_STARTER } from '@/modules/template/utils/compose-starter';
@@ -27,7 +26,6 @@ import { isSecretVariable } from '@/shared/utils/secret-variable';
 import type { ReactNode } from 'react';
 import type { SegmentedOption } from '@/shared/components/layout/Segmented';
 import type { GithubRepository } from '@quantum/contracts/modules/github/domain';
-import type { Project } from '@quantum/contracts/modules/project/domain';
 import type { ComposeVariable, StackDeployTrigger } from '@quantum/contracts/modules/template/domain';
 
 type Mode = 'repository' | 'paste';
@@ -81,45 +79,6 @@ const NameRow = ({ value, onChange, isDisabled, placeholder }: NameRowProps) => 
     />
 );
 
-interface ProjectRowProps{
-    projects: Project[];
-    loading: boolean;
-    value: number | null;
-    onChange: (projectId: number) => void;
-    isDisabled: boolean;
-}
-
-const ProjectRow = ({ projects, loading, value, onChange, isDisabled }: ProjectRowProps) => (
-    <SettingsRow
-        title='Project'
-        action={(
-            <div className={CONTROL}>
-                <EntitySelect
-                    items={projects}
-                    getKey={(project) => project.id}
-                    getLabel={(project) => project.name}
-                    value={value}
-                    onChange={(key) => onChange(Number(key))}
-                    placeholder='Select a project'
-                    ariaLabel='Project'
-                    isDisabled={isDisabled || loading}
-                    emptyLabel='This organization has no projects yet'
-                />
-            </div>
-        )}
-    >
-        {!loading && projects.length === 0 ? (
-            <p className='text-muted'>
-                A stack deploys into a project, and this organization has none yet.{' '}
-                <RouterLink to='/projects' className='text-foreground underline underline-offset-4 hover:no-underline'>
-                    Create one in Projects
-                </RouterLink>
-                .
-            </p>
-        ) : undefined}
-    </SettingsRow>
-);
-
 interface VariableRowProps{
     variable: ComposeVariable;
     value: string;
@@ -142,19 +101,12 @@ const VariableRow = ({ variable, value, onChange, isDisabled }: VariableRowProps
     />
 );
 
-interface StackFormProps{
-    projects: Project[];
-    projectsLoading: boolean;
-    projectId: number | null;
-    onProjectChange: (projectId: number) => void;
-}
-
-interface SourceFormProps extends StackFormProps{
+interface SourceFormProps{
     repository: GithubRepository;
     onBack: () => void;
 }
 
-const SourceForm = ({ repository, onBack, projects, projectsLoading, projectId, onProjectChange }: SourceFormProps) => {
+const SourceForm = ({ repository, onBack }: SourceFormProps) => {
     const navigate = useNavigate();
     const [name, setName] = useState(repository.name);
     const [branch, setBranch] = useState(repository.defaultBranch);
@@ -166,20 +118,19 @@ const SourceForm = ({ repository, onBack, projects, projectsLoading, projectId, 
     const inspection = useQuery(templateInstallRoutes.inspectSource, {
         body: { owner: repository.owner, repo: repository.name, branch, ...(composePath === '' ? {} : { composePath }) }
     });
-    const deploy = useMutation(templateInstallRoutes.createFromSource, { invalidates: [templateInstallRoutes.listByProject] });
+    const deploy = useMutation(templateInstallRoutes.createFromSource, { invalidates: [templateInstallRoutes.list] });
     const branches = useQuery(githubRoutes.branches, { path: { owner: repository.owner, repo: repository.name } });
 
     const found = inspection.data;
     const chosen = found?.composePath ?? null;
     const missing = (found?.variables ?? []).filter((variable) => variable.required && (values[variable.name] ?? '').trim() === '');
-    const ready = projectId !== null && name.trim() !== '' && chosen !== null && found?.problem === null && missing.length === 0;
-    const project = projects.find((entry) => entry.id === projectId);
+    const ready = name.trim() !== '' && chosen !== null && found?.problem === null && missing.length === 0;
 
     const handleDeploy = async () => {
-        if(projectId === null || chosen === null || !ready) return;
+        if(chosen === null || !ready) return;
         const variables = Object.fromEntries(Object.entries(values).filter(([, value]) => value.trim() !== ''));
         const body = { name: name.trim(), owner: repository.owner, repo: repository.name, branch, composePath: chosen, deployOn, variables };
-        const created = await deploy.run({ path: { projectId }, body }).then((install) => install, () => null);
+        const created = await deploy.run({ body }).then((install) => install, () => null);
         if(created !== null) navigate(`/installs/${created.id}/overview`);
     };
 
@@ -198,8 +149,6 @@ const SourceForm = ({ repository, onBack, projects, projectsLoading, projectId, 
                     />
 
                     <NameRow value={name} onChange={setName} isDisabled={deploy.loading} />
-
-                    <ProjectRow projects={projects} loading={projectsLoading} value={projectId} onChange={onProjectChange} isDisabled={deploy.loading} />
 
                     <SettingsRow
                         title='Branch'
@@ -291,7 +240,6 @@ const SourceForm = ({ repository, onBack, projects, projectsLoading, projectId, 
 
             <DeployBar
                 summary={summarize([
-                    project === undefined ? null : `Into ${project.name}`,
                     `${repository.fullName}@${branch}`,
                     chosen,
                     missing.length === 0 ? null : `${missing.length} ${missing.length === 1 ? 'variable needs' : 'variables need'} a value`
@@ -304,7 +252,7 @@ const SourceForm = ({ repository, onBack, projects, projectsLoading, projectId, 
     );
 };
 
-const FromRepository = (props: StackFormProps) => {
+const FromRepository = () => {
     const { account, repositories, loading, connected } = useGithubRepositories();
     const [selected, setSelected] = useState<GithubRepository | null>(null);
 
@@ -332,22 +280,21 @@ const FromRepository = (props: StackFormProps) => {
         );
     }
 
-    return <SourceForm key={selected.fullName} repository={selected} onBack={() => setSelected(null)} {...props} />;
+    return <SourceForm key={selected.fullName} repository={selected} onBack={() => setSelected(null)} />;
 };
 
-const FromCompose = ({ projects, projectsLoading, projectId, onProjectChange }: StackFormProps) => {
+const FromCompose = () => {
     const navigate = useNavigate();
     const [name, setName] = useState('');
     const [compose, setCompose] = useState(COMPOSE_STARTER);
-    const deploy = useMutation(templateInstallRoutes.createCompose, { invalidates: [templateInstallRoutes.listByProject] });
+    const deploy = useMutation(templateInstallRoutes.createCompose, { invalidates: [templateInstallRoutes.list] });
 
-    const ready = projectId !== null && name.trim() !== '' && compose.trim() !== '';
-    const project = projects.find((entry) => entry.id === projectId);
+    const ready = name.trim() !== '' && compose.trim() !== '';
 
     const handleDeploy = async () => {
-        if(projectId === null || !ready) return;
-        const created = await deploy.run({ path: { projectId }, body: { name: name.trim(), compose } }).then(() => true, () => false);
-        if(created) navigate(`/applications?project=${projectId}`);
+        if(!ready) return;
+        const created = await deploy.run({ body: { name: name.trim(), compose } }).then(() => true, () => false);
+        if(created) navigate('/applications');
     };
 
     return (
@@ -355,7 +302,6 @@ const FromCompose = ({ projects, projectsLoading, projectId, onProjectChange }: 
             <StackBody>
                 <SettingsSection title='Stack' description='How the stack shows up in Applications.'>
                     <NameRow value={name} onChange={setName} isDisabled={deploy.loading} placeholder='my-stack' />
-                    <ProjectRow projects={projects} loading={projectsLoading} value={projectId} onChange={onProjectChange} isDisabled={deploy.loading} />
                 </SettingsSection>
 
                 <div className='flex flex-col gap-2.5'>
@@ -384,7 +330,7 @@ const FromCompose = ({ projects, projectsLoading, projectId, onProjectChange }: 
             </StackBody>
 
             <DeployBar
-                summary={summarize([project === undefined ? null : `Into ${project.name}`, name.trim() === '' ? 'Name the stack to deploy it' : name.trim()])}
+                summary={summarize([name.trim() === '' ? 'Name the stack to deploy it' : name.trim()])}
                 isPending={deploy.loading}
                 isDisabled={!ready}
                 onDeploy={() => { void handleDeploy(); }}
@@ -394,12 +340,7 @@ const FromCompose = ({ projects, projectsLoading, projectId, onProjectChange }: 
 };
 
 const CreateStack = () => {
-    const projects = useProjects();
-    const [chosenProjectId, setProjectId] = useState<number | null>(null);
-    const projectId = chosenProjectId ?? pickProject(projects.data ?? [])?.id ?? null;
     const [mode, setMode] = useState<Mode>('repository');
-
-    const form = { projects: projects.data ?? [], projectsLoading: projects.data === null, projectId, onProjectChange: setProjectId };
 
     return (
         <>
@@ -413,7 +354,7 @@ const CreateStack = () => {
                 <Segmented label='Source' options={SOURCES} value={mode} onChange={setMode} />
             </PageBody>
 
-            {mode === 'repository' ? <FromRepository {...form} /> : <FromCompose {...form} />}
+            {mode === 'repository' ? <FromRepository /> : <FromCompose />}
         </>
     );
 };

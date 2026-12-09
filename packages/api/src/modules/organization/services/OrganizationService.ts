@@ -4,15 +4,12 @@ import { In } from 'typeorm';
 import { v4 } from 'uuid';
 import slugify from 'slugify';
 import User from '@/modules/user/models/User';
-import Project from '@/modules/project/models/Project';
 import { OrganizationRole } from '@quantum/contracts/modules/organization/domain';
 import Organization from '../models/Organization';
 import OrganizationMembership from '../models/OrganizationMembership';
 import type { Tenant } from '../contracts/types/fastify';
 import type { TenantContext } from '@quantum/contracts/modules/organization/domain';
 import type { CreateOrganizationInput, UpdateOrganizationInput } from '@quantum/contracts/modules/organization/http';
-
-const DEFAULT_PROJECT_NAME = 'Default Project';
 
 export default class OrganizationService{
     async listForTenant(tenant: Tenant): Promise<Organization[]>{
@@ -32,19 +29,10 @@ export default class OrganizationService{
             OrganizationMembership.create({
                 userId: ownerId,
                 organizationId: organization.id,
-                projectId: null,
                 role: OrganizationRole.Owner
             }).save(),
-            this.#assignDefaultOrganization(ownerId, organization.id),
-            Project.create({
-                name: DEFAULT_PROJECT_NAME,
-                slug: this.#slug(DEFAULT_PROJECT_NAME),
-                organizationId: organization.id,
-                isDefault: true
-            }).save()
+            this.#assignDefaultOrganization(ownerId, organization.id)
         ]);
-
-
 
         return organization;
     }

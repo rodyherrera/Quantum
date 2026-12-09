@@ -33,7 +33,6 @@ export default class MetricsHandler{
                 containerId: container.id,
                 organizationId: container.organizationId,
                 repositoryId: container.repositoryId,
-                projectId: container.projectId,
                 userId: container.userId,
                 nodeId,
                 ...sampleContainerStats(raw),

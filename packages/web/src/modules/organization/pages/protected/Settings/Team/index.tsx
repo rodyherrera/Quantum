@@ -153,7 +153,7 @@ const RemoveMemberDialog = ({ organizationId, member, onClose }: RemoveMemberDia
         title='Remove member'
         description={member === null
             ? ''
-            : `This removes ${member.username} from the organization. They will lose access to its projects.`}
+            : `This removes ${member.username} from the organization. They will lose access to its applications.`}
         confirmLabel='Remove'
         endpoint={organizationRoutes.removeMember}
         entityId={member?.id ?? null}

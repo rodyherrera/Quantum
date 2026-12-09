@@ -10,7 +10,7 @@ import type { TemplateInstallOperation } from '@quantum/contracts/modules/templa
 
 /* Open the code, restart or redeploy, start or stop. The stream brings the stack's new state back. */
 const InstallActions = ({ install }: { install: TemplateInstall }) => {
-    const listed = { path: { id: install.id }, invalidates: [templateInstallRoutes.listByProject] };
+    const listed = { path: { id: install.id }, invalidates: [templateInstallRoutes.list] };
     const operate = useMutation(templateInstallRoutes.operate, listed);
     const redeploy = useMutation(templateInstallRoutes.redeploy, listed);
 

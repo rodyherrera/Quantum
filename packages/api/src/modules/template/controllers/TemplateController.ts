@@ -1,5 +1,5 @@
 import BaseController, { Route, Status } from '@pollium/readable/http/Controller';
-import { Body, OrdinalParam } from '@pollium/readable/http/params';
+import { Body } from '@pollium/readable/http/params';
 import { Middleware } from '@pollium/readable/http/middleware';
 import { CurrentUser } from '@/modules/auth/middlewares/CurrentUser';
 import { Tenant } from '@/modules/organization/middlewares/Tenant';
@@ -23,12 +23,7 @@ export default class TemplateController extends BaseController{
     @Route(templateRoutes.install)
     @Status(201)
     @Middleware(RequirePermission('deploy'))
-    install(
-        @CurrentUser() userId: number,
-        @Tenant() tenant: Tenant,
-        @OrdinalParam('projectId') projectId: number,
-        @Body() body: InstallTemplateInput
-    ){
-        return this.#installs.install(userId, tenant, projectId, body);
+    install(@CurrentUser() userId: number, @Tenant() tenant: Tenant, @Body() body: InstallTemplateInput){
+        return this.#installs.install(userId, tenant, body);
     }
 }

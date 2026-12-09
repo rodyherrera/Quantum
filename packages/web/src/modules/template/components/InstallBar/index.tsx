@@ -18,7 +18,7 @@ const InstallBar = ({ title, ...slots }: InstallBarProps) => {
         <PageBar
             title={title}
             trail={[
-                { label: 'Applications', to: `/applications?project=${install.projectId}` },
+                { label: 'Applications', to: '/applications' },
                 { label: install.name, to: `/installs/${install.id}/overview` }
             ]}
             {...slots}

@@ -52,16 +52,21 @@ export interface PortBinding extends BaseEntity{
     protocol: PortBindingProtocol;
 }
 
-export interface NetworkUsageStat{
-    projectId: number;
-    projectName: string;
+export type UsageAppKind = 'repository' | 'install' | 'database' | 'codespace';
+
+/* The app a usage row adds up: every container of a stack counts as its one app. */
+export interface UsageApp{
+    kind: UsageAppKind;
+    appId: number;
+    name: string;
+}
+
+export interface NetworkUsageStat extends UsageApp{
     incoming: number;
     outgoing: number;
 }
 
-export interface ResourceUsageStat{
-    projectId: number;
-    projectName: string;
+export interface ResourceUsageStat extends UsageApp{
     avgCpu: number;
     avgMem: number;
     maxMem: number;

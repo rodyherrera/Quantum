@@ -1,10 +1,8 @@
 import { eventBus } from '@pollium/readable/events/EventBus';
 import { ValidationError } from '@pollium/readable/app/errors';
-import { TenancyErrors } from '@quantum/contracts/modules/organization/errors';
 import { RepositoryErrors } from '@quantum/contracts/modules/repository/errors';
 import { saveOrConflict } from '@/shared/models/saveOrConflict';
-import { assertProject } from '@/shared/tenancy';
-import Project from '@/modules/project/models/Project';
+import { actingOrganizationId, reachOf } from '@/shared/tenancy';
 import Repository from '../models/Repository';
 import { oneWithContainerStatus, withContainerStatus } from './withContainerStatus';
 import { normalizeVolumes } from './repositoryVolumes';
@@ -31,8 +29,7 @@ export default class RepositoryService{
     }
 
     async create(userId: number, tenant: Tenant, input: CreateRepositoryInput): Promise<RepositoryPayload>{
-        if(tenant.organizationId === null) throw TenancyErrors.OrganizationNotFound();
-        const project = await this.#projectFor(tenant, input.projectId);
+        const organizationId = actingOrganizationId(tenant);
 
         const repository = await saveOrConflict(Repository.create({
             name: input.name,
@@ -52,8 +49,7 @@ export default class RepositoryService{
             port: input.port ?? null,
             volumes: normalizeVolumes(input.volumes ?? []),
             userId,
-            organizationId: tenant.organizationId,
-            projectId: project.id,
+            organizationId,
             sourceType: SourceType.Github
         }).save(), RepositoryErrors.AliasAlreadyTaken);
 
@@ -71,12 +67,12 @@ export default class RepositoryService{
         const repository = await Repository.findOneBy({ id });
         if(!repository) throw RepositoryErrors.NotFound();
         if(tenant.isPlatformAdmin || repository.userId === userId) return repository;
-        if(tenant.projectIds.includes(repository.projectId)) return repository;
+        if(repository.organizationId !== null && reachOf(tenant).includes(repository.organizationId)) return repository;
         throw RepositoryErrors.Forbidden();
     }
 
-    async update(userId: number, tenant: Tenant, repository: Repository, input: UpdateRepositoryInput): Promise<RepositoryPayload>{
-        await this.#apply(tenant, repository, input);
+    async update(userId: number, repository: Repository, input: UpdateRepositoryInput): Promise<RepositoryPayload>{
+        this.#apply(repository, input);
         const updated = await saveOrConflict(repository.save(), RepositoryErrors.AliasAlreadyTaken);
         this.#requestRedeploy(updated, input, userId);
         return oneWithContainerStatus(updated);
@@ -97,7 +93,7 @@ export default class RepositoryService{
         return { repositoryId: repository.id, deploymentId };
     }
 
-    async #apply(tenant: Tenant, repository: Repository, input: UpdateRepositoryInput): Promise<void>{
+    #apply(repository: Repository, input: UpdateRepositoryInput): void{
         if(input.name !== undefined) repository.name = input.name;
         if(input.url !== undefined) repository.url = input.url;
         if(input.owner !== undefined) repository.owner = input.owner;
@@ -117,9 +113,6 @@ export default class RepositoryService{
         if(input.dockerfilePath !== undefined) repository.dockerfilePath = input.dockerfilePath === '' ? null : input.dockerfilePath;
         if(input.image !== undefined) repository.image = input.image === '' ? null : input.image;
         if(input.volumes !== undefined) repository.volumes = normalizeVolumes(input.volumes);
-        if(input.projectId !== undefined){
-            repository.projectId = (await this.#projectFor(tenant, input.projectId)).id;
-        }
     }
 
     #requestRedeploy(repository: Repository, input: UpdateRepositoryInput, userId: number){
@@ -140,12 +133,5 @@ export default class RepositoryService{
             throw new ValidationError({ alias: `At most ${ALIAS_MAX_LENGTH} characters` });
         }
         return raw;
-    }
-
-    async #projectFor(tenant: Tenant, projectId: number): Promise<Project>{
-        const project = await Project.findOneBy({ id: projectId });
-        if(!project) throw TenancyErrors.ProjectNotFound();
-        assertProject(tenant, project.id, TenancyErrors.ProjectForbidden);
-        return project;
     }
 }

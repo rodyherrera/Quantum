@@ -11,14 +11,13 @@ import Job from '../models/Job';
 
 const ctx = useApp();
 
-const createRepository = async (userId: number, organizationId: number, projectId: number, alias: string) =>
+const createRepository = async (userId: number, organizationId: number, alias: string) =>
     Repository.create({
         name: alias,
         alias,
         url: `https://github.com/acme/${alias}`,
         userId,
-        organizationId,
-        projectId
+        organizationId
     }).save();
 
 const createDeployment = async (repository: Repository, overrides: Record<string, unknown> = {}) =>
@@ -42,8 +41,8 @@ describe('deployment controller', () => {
     });
 
     it('lists deployments for a repository the caller owns', async () => {
-        const { user, org, project } = await seed.orgContext();
-        const repository = await createRepository(user.id, org.id, project.id, 'web-app');
+        const { user, org } = await seed.orgContext();
+        const repository = await createRepository(user.id, org.id, 'web-app');
         await createDeployment(repository);
         await createDeployment(repository, { status: DeploymentStatus.Failure });
 
@@ -57,8 +56,8 @@ describe('deployment controller', () => {
     });
 
     it('forbids listing deployments for a repository in a foreign org', async () => {
-        const { user, org, project } = await seed.orgContext();
-        const repository = await createRepository(user.id, org.id, project.id, 'web-app');
+        const { user, org } = await seed.orgContext();
+        const repository = await createRepository(user.id, org.id, 'web-app');
         await createDeployment(repository);
         const outsider = await seed.user();
 
@@ -71,8 +70,8 @@ describe('deployment controller', () => {
     });
 
     it('returns the active deployment environment variables', async () => {
-        const { user, org, project } = await seed.orgContext();
-        const repository = await createRepository(user.id, org.id, project.id, 'web-app');
+        const { user, org } = await seed.orgContext();
+        const repository = await createRepository(user.id, org.id, 'web-app');
         await createDeployment(repository, { environmentVariables: { NODE_ENV: 'production', PORT: '8080' } });
 
         const res = await request(ctx.app, deploymentRoutes.environment, {
@@ -85,8 +84,8 @@ describe('deployment controller', () => {
     });
 
     it('answers 404 when the repository has no deployment', async () => {
-        const { user, org, project } = await seed.orgContext();
-        const repository = await createRepository(user.id, org.id, project.id, 'web-app');
+        const { user, org } = await seed.orgContext();
+        const repository = await createRepository(user.id, org.id, 'web-app');
 
         const res = await request(ctx.app, deploymentRoutes.environment, {
             as: user.id,
@@ -97,8 +96,8 @@ describe('deployment controller', () => {
     });
 
     it('accepts a lifecycle operation and enqueues a job', async () => {
-        const { user, org, project } = await seed.orgContext();
-        const repository = await createRepository(user.id, org.id, project.id, 'web-app');
+        const { user, org } = await seed.orgContext();
+        const repository = await createRepository(user.id, org.id, 'web-app');
 
         const res = await request(ctx.app, deploymentRoutes.operate, {
             as: user.id,
@@ -117,8 +116,8 @@ describe('deployment controller', () => {
     });
 
     it('forbids an operation for a foreign user', async () => {
-        const { user, org, project } = await seed.orgContext();
-        const repository = await createRepository(user.id, org.id, project.id, 'web-app');
+        const { user, org } = await seed.orgContext();
+        const repository = await createRepository(user.id, org.id, 'web-app');
         const outsider = await seed.user();
 
         const res = await request(ctx.app, deploymentRoutes.operate, {
@@ -131,8 +130,8 @@ describe('deployment controller', () => {
     });
 
     it('updates deployment environment variables', async () => {
-        const { user, org, project } = await seed.orgContext();
-        const repository = await createRepository(user.id, org.id, project.id, 'web-app');
+        const { user, org } = await seed.orgContext();
+        const repository = await createRepository(user.id, org.id, 'web-app');
         const deployment = await createDeployment(repository);
 
         const res = await request(ctx.app, deploymentRoutes.update, {
@@ -149,8 +148,8 @@ describe('deployment controller', () => {
     });
 
     it('forbids updating a deployment for a foreign user', async () => {
-        const { user, org, project } = await seed.orgContext();
-        const repository = await createRepository(user.id, org.id, project.id, 'web-app');
+        const { user, org } = await seed.orgContext();
+        const repository = await createRepository(user.id, org.id, 'web-app');
         const deployment = await createDeployment(repository);
         const outsider = await seed.user();
 
@@ -164,8 +163,8 @@ describe('deployment controller', () => {
     });
 
     it('deletes a deployment as its owner', async () => {
-        const { user, org, project } = await seed.orgContext();
-        const repository = await createRepository(user.id, org.id, project.id, 'web-app');
+        const { user, org } = await seed.orgContext();
+        const repository = await createRepository(user.id, org.id, 'web-app');
         const deployment = await createDeployment(repository);
 
         const res = await request(ctx.app, deploymentRoutes.remove, {

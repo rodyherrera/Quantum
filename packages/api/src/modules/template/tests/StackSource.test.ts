@@ -44,9 +44,9 @@ const connectGithub = async (userId: number) => {
     vi.spyOn(GithubAccountService.prototype, 'createClient').mockReturnValue(fakeOctokit as never);
 };
 
-const createStack = async (userId: number, projectId: number, deployOn: 'push' | 'release' = 'push') => {
+const createStack = async (userId: number, deployOn: 'push' | 'release' = 'push') => {
     const res = await request(ctx.app, templateInstallRoutes.createFromSource, {
-        as: userId, params: { projectId },
+        as: userId,
         body: { name: 'learn', owner: 'pollium', repo: 'learn', branch: 'main', composePath: 'docker-compose.yml', deployOn, variables: { DATABASE_URL: 'postgres://db/learn' } }
     });
     expect(res.status).toBe(201);
@@ -89,12 +89,12 @@ describe('stacks from a repository', () => {
     });
 
     it('creates the stack from the repository, registers the webhook and starts provisioning', async () => {
-        const { user, project } = await seed.orgContext();
+        const { user } = await seed.orgContext();
         await connectGithub(user.id);
         const events: TemplateInstalledPayload[] = [];
         eventBus.subscribe('template.installed', (payload) => { events.push(payload as TemplateInstalledPayload); });
 
-        const created = await createStack(user.id, project.id);
+        const created = await createStack(user.id);
         await flushEvents();
 
         expect(created.source).toEqual({ owner: 'pollium', repo: 'learn', branch: 'main', composePath: 'docker-compose.yml', deployOn: 'push' });
@@ -113,11 +113,11 @@ describe('stacks from a repository', () => {
     });
 
     it('refuses a compose file the repository does not have', async () => {
-        const { user, project } = await seed.orgContext();
+        const { user } = await seed.orgContext();
         await connectGithub(user.id);
 
         const res = await request(ctx.app, templateInstallRoutes.createFromSource, {
-            as: user.id, params: { projectId: project.id },
+            as: user.id,
             body: { name: 'learn', owner: 'pollium', repo: 'learn', branch: 'main', composePath: 'missing.yml', deployOn: 'push' }
         });
 
@@ -125,9 +125,9 @@ describe('stacks from a repository', () => {
     });
 
     it('redeploys on a signed push to the tracked branch and ignores the rest', async () => {
-        const { user, org, project } = await seed.orgContext();
+        const { user, org } = await seed.orgContext();
         await connectGithub(user.id);
-        const created = await createStack(user.id, project.id);
+        const created = await createStack(user.id);
         await flushEvents();
         const secret = await secretOf(created.id);
         const events: TemplateInstalledPayload[] = [];
@@ -159,9 +159,9 @@ describe('stacks from a repository', () => {
     });
 
     it('redeploys on published releases when the stack asks for that', async () => {
-        const { user, project } = await seed.orgContext();
+        const { user } = await seed.orgContext();
         await connectGithub(user.id);
-        const created = await createStack(user.id, project.id, 'release');
+        const created = await createStack(user.id, 'release');
         await flushEvents();
         const secret = await secretOf(created.id);
 
@@ -176,9 +176,9 @@ describe('stacks from a repository', () => {
     });
 
     it('lists the deployment steps of a stack, newest first, and keeps them inside the organization', async () => {
-        const { user, org, project } = await seed.orgContext();
+        const { user, org } = await seed.orgContext();
         await connectGithub(user.id);
-        const created = await createStack(user.id, project.id);
+        const created = await createStack(user.id);
         const steps = new ActivityStepContext({
             organizationId: org.id, userId: user.id, scope: 'template', source: 'orchestrator.template', correlationId: '9', meta: { templateInstallId: created.id }
         });
@@ -199,9 +199,9 @@ describe('stacks from a repository', () => {
     });
 
     it('lets deployers change the source and variables, keeps viewers out, and drops the webhook with the stack', async () => {
-        const { user, org, project } = await seed.orgContext();
+        const { user, org } = await seed.orgContext();
         await connectGithub(user.id);
-        const created = await createStack(user.id, project.id);
+        const created = await createStack(user.id);
         const viewer = await seed.member(org, OrganizationRole.Viewer);
 
         expectError(await request(ctx.app, templateInstallRoutes.updateSource, {

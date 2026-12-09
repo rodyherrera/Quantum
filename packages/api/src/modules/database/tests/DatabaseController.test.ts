@@ -16,8 +16,8 @@ const ctx = useApp();
 
 const provisionEvents: DatabaseProvisionRequestedPayload[] = [];
 
-const createDatabase = (userId: number, projectId: number, name: string, engine: DatabaseEngine = DatabaseEngine.Postgres) =>
-    request(ctx.app, databaseRoutes.create, { as: userId, params: { projectId }, body: { name, engine } });
+const createDatabase = (userId: number, name: string, engine: DatabaseEngine = DatabaseEngine.Postgres) =>
+    request(ctx.app, databaseRoutes.create, { as: userId, body: { name, engine } });
 
 beforeAll(() => {
     eventBus.subscribe('database.provisionRequested', (payload) => {
@@ -27,15 +27,15 @@ beforeAll(() => {
 
 describe('database', () => {
     it('rejects unauthenticated requests', async () => {
-        const res = await request(ctx.app, databaseRoutes.listByProject, { params: { projectId: 1 } });
+        const res = await request(ctx.app, databaseRoutes.list);
 
         expectError(res, 401, 'Auth::Unauthorized');
     });
 
     it('creates a database with defaults and keeps secrets hidden', async () => {
-        const { user, org, project } = await seed.orgContext();
+        const { user, org } = await seed.orgContext();
 
-        const res = await createDatabase(user.id, project.id, '  orders ');
+        const res = await createDatabase(user.id, '  orders ');
 
         expect(res.status).toBe(202);
         expect(res.data()).toMatchObject({
@@ -43,7 +43,6 @@ describe('database', () => {
             engine: DatabaseEngine.Postgres,
             version: '16-alpine',
             organizationId: org.id,
-            projectId: project.id,
             nodeId: 'local',
             status: DatabaseStatus.Pending,
             backups: []
@@ -58,11 +57,10 @@ describe('database', () => {
     });
 
     it('rejects an unknown engine', async () => {
-        const { user, project } = await seed.orgContext();
+        const { user } = await seed.orgContext();
 
-        const res = await request(ctx.app, route('POST', '/database/project/:projectId'), {
+        const res = await request(ctx.app, route('POST', '/database'), {
             as: user.id,
-            params: { projectId: project.id },
             body: { name: 'bad', engine: 'oracle' }
         });
 
@@ -70,112 +68,112 @@ describe('database', () => {
     });
 
     it('rejects an empty name', async () => {
-        const { user, project } = await seed.orgContext();
+        const { user } = await seed.orgContext();
 
         const res = await request(ctx.app, databaseRoutes.create, {
             as: user.id,
-            params: { projectId: project.id },
             body: { name: '', engine: DatabaseEngine.Postgres }
         });
 
         expectError(res, 400, 'Request::ValidationFailed');
     });
 
-    it('rejects a duplicate name within a project with 409', async () => {
-        const { user, org, project } = await seed.orgContext();
-        await createDatabase(user.id, project.id, 'billing');
+    it('rejects a duplicate name within an organization with 409', async () => {
+        const { user } = await seed.orgContext();
+        await createDatabase(user.id, 'billing');
 
-        const duplicate = await createDatabase(user.id, project.id, 'billing');
+        const duplicate = await createDatabase(user.id, 'billing');
         expectError(duplicate, 409, 'Database::NameAlreadyTaken');
 
-        const otherProject = await seed.project(org);
-        const reused = await createDatabase(user.id, otherProject.id, 'billing');
+        const other = await seed.orgContext();
+        const reused = await createDatabase(other.user.id, 'billing');
         expect(reused.status).toBe(202);
 
         await flushEvents();
     });
 
     it('forbids create for a viewer', async () => {
-        const { user, project } = await seed.orgContext(OrganizationRole.Viewer);
+        const { user } = await seed.orgContext(OrganizationRole.Viewer);
 
-        const res = await createDatabase(user.id, project.id, 'denied');
+        const res = await createDatabase(user.id, 'denied');
 
         expectError(res, 403, 'Tenancy::InsufficientPermissions');
     });
 
     it('allows create for an org admin', async () => {
-        const { org, project } = await seed.orgContext();
+        const { org } = await seed.orgContext();
         const admin = await seed.member(org, OrganizationRole.Admin);
 
-        const res = await createDatabase(admin.id, project.id, 'admin-db');
+        const res = await createDatabase(admin.id, 'admin-db');
 
         expect(res.status).toBe(202);
         await flushEvents();
     });
 
-    it('forbids create for a member without project:write', async () => {
-        const { user, project } = await seed.orgContext(OrganizationRole.Member);
+    it('forbids create for a member without database:write', async () => {
+        const { user } = await seed.orgContext(OrganizationRole.Member);
 
-        const res = await createDatabase(user.id, project.id, 'member-db');
+        const res = await createDatabase(user.id, 'member-db');
 
         expectError(res, 403, 'Tenancy::InsufficientPermissions');
     });
 
-    it('answers 404 for an unknown project', async () => {
+    it('creates the database in the organization the request acts in', async () => {
         const { user } = await seed.orgContext();
+        const second = await seed.org(user);
 
-        const res = await createDatabase(user.id, 999999, 'ghost');
-
-        expectError(res, 404, 'Database::NotFound:Project');
-    });
-
-    it('forbids create on a project of another organization', async () => {
-        const outsider = await seed.orgContext();
-        const owner = await seed.orgContext();
-
-        const res = await createDatabase(outsider.user.id, owner.project.id, 'foreign');
-
-        expectError(res, 403, 'Database::Forbidden:Project');
-    });
-
-    it('lists databases scoped to the project', async () => {
-        const { user, org, project } = await seed.orgContext();
-        await createDatabase(user.id, project.id, 'first');
-        await createDatabase(user.id, project.id, 'second');
-
-        const otherProject = await seed.project(org);
-        await createDatabase(user.id, otherProject.id, 'elsewhere');
-
-        const res = await request(ctx.app, databaseRoutes.listByProject, {
+        const res = await request(ctx.app, databaseRoutes.create, {
             as: user.id,
-            params: { projectId: project.id }
+            headers: { 'x-organization-id': String(second.id) },
+            body: { name: 'second-db', engine: DatabaseEngine.Postgres }
         });
 
+        expect(res.status).toBe(202);
+        expect(res.data().organizationId).toBe(second.id);
+        await flushEvents();
+    });
+
+    it('lists the databases of the organization the request acts in', async () => {
+        const { user, org } = await seed.orgContext();
+        await createDatabase(user.id, 'first');
+        await createDatabase(user.id, 'second');
+
+        const elsewhere = await seed.org(user);
+        await request(ctx.app, databaseRoutes.create, {
+            as: user.id,
+            headers: { 'x-organization-id': String(elsewhere.id) },
+            body: { name: 'elsewhere', engine: DatabaseEngine.Postgres }
+        });
+        const outsider = await seed.orgContext();
+        await createDatabase(outsider.user.id, 'foreign');
+
+        const res = await request(ctx.app, databaseRoutes.list, { as: user.id });
+
         expect(res.status).toBe(200);
-        expect(res.data()).toHaveLength(2);
+        expect(res.data().map((database) => database.name)).toEqual(['first', 'second']);
         for(const database of res.data()){
-            expect(database.projectId).toBe(project.id);
+            expect(database.organizationId).toBe(org.id);
         }
 
         await flushEvents();
     });
 
-    it('forbids listing databases of a foreign project', async () => {
+    it('answers 409 Reconfigure for a list in an organization the caller does not belong to', async () => {
         const owner = await seed.orgContext();
         const outsider = await seed.orgContext();
 
-        const res = await request(ctx.app, databaseRoutes.listByProject, {
+        const res = await request(ctx.app, databaseRoutes.list, {
             as: outsider.user.id,
-            params: { projectId: owner.project.id }
+            headers: { 'x-organization-id': String(owner.org.id) }
         });
 
-        expectError(res, 403, 'Database::Forbidden:Project');
+        expectError(res, 409, 'Tenancy::OrganizationReconfigure');
     });
 
     it('reads one database with its secrets hidden, and forbids it to another organization', async () => {
-        const { user, project } = await seed.orgContext();
+        const { user } = await seed.orgContext();
         const outsider = await seed.orgContext();
-        const created = await createDatabase(user.id, project.id, 'ledger');
+        const created = await createDatabase(user.id, 'ledger');
 
         const res = await request(ctx.app, databaseRoutes.get, { as: user.id, params: { id: created.data().id } });
         const foreign = await request(ctx.app, databaseRoutes.get, { as: outsider.user.id, params: { id: created.data().id } });
@@ -190,8 +188,8 @@ describe('database', () => {
     });
 
     it('returns a connection string built from the generated credentials', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createDatabase(user.id, project.id, 'billing');
+        const { user } = await seed.orgContext();
+        const created = await createDatabase(user.id, 'billing');
 
         const res = await request(ctx.app, databaseRoutes.connectionString, {
             as: user.id,
@@ -212,10 +210,10 @@ describe('database', () => {
     });
 
     it('forbids the connection string for a viewer', async () => {
-        const { org, project } = await seed.orgContext();
+        const { org } = await seed.orgContext();
         const viewer = await seed.member(org, OrganizationRole.Viewer);
         const writer = await seed.member(org, OrganizationRole.Admin);
-        const created = await createDatabase(writer.id, project.id, 'sealed');
+        const created = await createDatabase(writer.id, 'sealed');
 
         const res = await request(ctx.app, databaseRoutes.connectionString, {
             as: viewer.id,
@@ -226,8 +224,8 @@ describe('database', () => {
     });
 
     it('requests a backup through the provision event', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createDatabase(user.id, project.id, 'backed-up');
+        const { user } = await seed.orgContext();
+        const created = await createDatabase(user.id, 'backed-up');
 
         const res = await request(ctx.app, databaseRoutes.backup, {
             as: user.id,
@@ -243,8 +241,8 @@ describe('database', () => {
     });
 
     it('requests a restore through the provision event', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createDatabase(user.id, project.id, 'restored');
+        const { user } = await seed.orgContext();
+        const created = await createDatabase(user.id, 'restored');
 
         const res = await request(ctx.app, databaseRoutes.restore, {
             as: user.id,
@@ -261,8 +259,8 @@ describe('database', () => {
     });
 
     it('rejects a restore without a backupId', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createDatabase(user.id, project.id, 'no-backup-id');
+        const { user } = await seed.orgContext();
+        const created = await createDatabase(user.id, 'no-backup-id');
 
         const res = await request(ctx.app, route('POST', '/database/:id/restore'), {
             as: user.id,
@@ -274,10 +272,10 @@ describe('database', () => {
     });
 
     it('forbids backup for a viewer', async () => {
-        const { org, project } = await seed.orgContext();
+        const { org } = await seed.orgContext();
         const viewer = await seed.member(org, OrganizationRole.Viewer);
         const writer = await seed.member(org, OrganizationRole.Admin);
-        const created = await createDatabase(writer.id, project.id, 'no-deploy');
+        const created = await createDatabase(writer.id, 'no-deploy');
 
         const res = await request(ctx.app, databaseRoutes.backup, {
             as: viewer.id,
@@ -288,8 +286,8 @@ describe('database', () => {
     });
 
     it('deletes a database and requests teardown', async () => {
-        const { user, project } = await seed.orgContext();
-        const created = await createDatabase(user.id, project.id, 'doomed');
+        const { user } = await seed.orgContext();
+        const created = await createDatabase(user.id, 'doomed');
 
         const res = await request(ctx.app, databaseRoutes.remove, {
             as: user.id,
@@ -306,10 +304,10 @@ describe('database', () => {
     });
 
     it('forbids delete for a viewer', async () => {
-        const { org, project } = await seed.orgContext();
+        const { org } = await seed.orgContext();
         const viewer = await seed.member(org, OrganizationRole.Viewer);
         const writer = await seed.member(org, OrganizationRole.Admin);
-        const created = await createDatabase(writer.id, project.id, 'protected');
+        const created = await createDatabase(writer.id, 'protected');
 
         const res = await request(ctx.app, databaseRoutes.remove, {
             as: viewer.id,

@@ -10,7 +10,7 @@ import CenterState from '@/shared/components/CenterState';
 import { templateInstallRoutes } from '@quantum/contracts/modules/template/routes';
 import { templateCopy as copy } from '@/modules/template/utils/error-messages';
 
-/* Before the stack loads its project is unknown, so the trail stops at Applications. */
+/* Before the stack loads, the trail stops at Applications. */
 const LOADING_TRAIL = [{ label: 'Applications', to: '/applications' }];
 
 const SECTIONS: Record<string, string> = {

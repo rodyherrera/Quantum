@@ -10,7 +10,7 @@ import type { Root } from 'react-dom/client';
 import type { TemplateInstall } from '@quantum/contracts/modules/template/domain';
 
 const INSTALL: TemplateInstall = {
-    id: 4, templateId: null, compose: 'services: {}', name: 'learn', organizationId: 3, projectId: 7, userId: 1,
+    id: 4, templateId: null, compose: 'services: {}', name: 'learn', organizationId: 3, userId: 1,
     nodeId: 'local', status: TemplateInstallStatus.Running, networkId: 2, environment: {}, services: [],
     source: { owner: 'pollium', repo: 'learn', branch: 'main', composePath: 'docker-compose.yml', deployOn: 'push' },
     createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z'

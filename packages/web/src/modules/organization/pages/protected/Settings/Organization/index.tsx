@@ -90,7 +90,7 @@ const DangerZone = ({ organization }: { organization: Organization }) => {
             <SettingsSection title='Delete organization' tone='danger'>
                 <SettingsRow
                     title={`Delete ${organization.name}`}
-                    description='Permanently removes it and all of its projects, environments and resources. This cannot be undone.'
+                    description='Permanently removes it and all of its applications, environments and resources. This cannot be undone.'
                     action={(
                         <Button size='sm' variant='danger' onPress={() => setDeleteOpen(true)}>
                             Delete organization

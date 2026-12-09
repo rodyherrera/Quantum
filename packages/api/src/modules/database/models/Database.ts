@@ -5,7 +5,7 @@ import { DatabaseEngine, DatabaseStatus } from '@quantum/contracts/modules/datab
 import type { DatabaseBackup } from '@quantum/contracts/modules/database/domain';
 
 @Entity()
-@Index(['projectId', 'name'], { unique: true })
+@Index(['organizationId', 'name'], { unique: true })
 export default class Database extends BaseModel{
     @Column('varchar')
     name!: string;
@@ -18,9 +18,6 @@ export default class Database extends BaseModel{
 
     @Column('int')
     organizationId!: number;
-
-    @Column('int')
-    projectId!: number;
 
     @Column({ type: 'int', nullable: true })
     userId!: number | null;

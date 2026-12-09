@@ -53,10 +53,10 @@ describe('writeCatalogue', () => {
     });
 
     it('removes a catalogue template the sources no longer give, unless an install reads it', async () => {
-        const { user, org, project } = await seed.orgContext();
+        const { user, org } = await seed.orgContext();
         const gone = await template(slug('gone'), TemplateSource.Catalogue);
         const used = await template(slug('used'), TemplateSource.Catalogue);
-        await TemplateInstall.create({ name: 'kept', organizationId: org.id, projectId: project.id, userId: user.id, templateId: used.id, services: [] }).save();
+        await TemplateInstall.create({ name: 'kept', organizationId: org.id, userId: user.id, templateId: used.id, services: [] }).save();
 
         const result = await writeCatalogue([entry(slug('other'))]);
 

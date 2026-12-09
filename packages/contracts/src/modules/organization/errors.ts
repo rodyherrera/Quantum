@@ -6,8 +6,6 @@ export const TenancyErrors = defineErrors({
         OrganizationNotFound: 404,
         OrganizationForbidden: 403,
         OrganizationReconfigure: 409,
-        ProjectNotFound: 404,
-        ProjectForbidden: 403,
         ContextMissing: 401,
         InsufficientPermissions: 403,
         MembershipNotFound: 404,

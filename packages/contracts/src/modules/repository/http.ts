@@ -29,10 +29,6 @@ export interface CreateRepositoryInput{
      */
     port?: number;
     volumes?: string[];
-    /**
-     * @type int
-     */
-    projectId: number;
 }
 
 export interface UpdateRepositoryInput{
@@ -64,10 +60,6 @@ export interface UpdateRepositoryInput{
      */
     port?: number;
     healthCheckPath?: string;
-    /**
-     * @type int
-     */
-    projectId?: number;
     buildStrategy?: BuildStrategy;
     dockerfilePath?: string;
     image?: string;

@@ -8,8 +8,8 @@ export default class TemplateEvents{
     #orchestrator = new OrchestratorService();
 
     @Event('installed')
-    installed({ templateInstallId, userId, projectId }: TemplateInstalledPayload){
-        return this.#orchestrator.templateJob(JobType.TemplateInstall, templateInstallId, { userId, projectId });
+    installed({ templateInstallId, userId }: TemplateInstalledPayload){
+        return this.#orchestrator.templateJob(JobType.TemplateInstall, templateInstallId, { userId });
     }
 
     @Event('uninstalled')

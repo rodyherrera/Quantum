@@ -68,9 +68,6 @@ export default class Repository extends BaseModel{
     @Column({ type: 'int', nullable: true })
     organizationId!: number | null;
 
-    @Column('int')
-    projectId!: number;
-
     @Column({ type: 'simple-enum', enum: SourceType, default: SourceType.Github })
     sourceType!: SourceType;
 

@@ -5,16 +5,12 @@ import { CodespaceStatus } from '@quantum/contracts/modules/codespace/domain';
 
 @Entity()
 @Index(['organizationId', 'name'], { unique: true })
-@Index(['projectId'])
 export default class Codespace extends BaseModel{
     @Column('varchar')
     name!: string;
 
     @Column('int')
     organizationId!: number;
-
-    @Column('int')
-    projectId!: number;
 
     @Column('int')
     userId!: number;
