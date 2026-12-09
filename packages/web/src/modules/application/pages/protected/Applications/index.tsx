@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { LinesSkeleton, PageSkeleton, TableSkeleton } from '@/shared/components/skeletons';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { Button, Input, Label, ListBox, ListBoxItem, Select, TextField } from '@heroui/react';
 import PageBar from '@/shared/components/layout/PageBar';
 import PageBody from '@/shared/components/layout/PageBody';
@@ -20,7 +20,6 @@ import { useMutation } from '@pollium/readable-react/query/useMutation';
 import { databaseRoutes } from '@quantum/contracts/modules/database/routes';
 import { repositoryRoutes } from '@quantum/contracts/modules/repository/routes';
 import { templateInstallRoutes } from '@quantum/contracts/modules/template/routes';
-import { pickProject, useProjects } from '@/modules/project/hooks/use-projects';
 import { buildRows, countKinds, kindOf } from '@/modules/application/utils/application-rows';
 import { formatDate } from '@/shared/utils/format-date';
 import { applicationCopy as copy } from '@/modules/application/utils/error-messages';
@@ -35,12 +34,11 @@ import type { TemplateInstall } from '@quantum/contracts/modules/template/domain
 const ENGINES = Object.values(DatabaseEngine);
 
 interface CreateDatabaseDialogProps{
-    projectId: number | null;
     isOpen: boolean;
     onClose: (isOpen: boolean) => void;
 }
 
-const CreateDatabaseDialog = ({ projectId, isOpen, onClose }: CreateDatabaseDialogProps) => {
+const CreateDatabaseDialog = ({ isOpen, onClose }: CreateDatabaseDialogProps) => {
     const [name, setName] = useState('');
     const [engine, setEngine] = useState<DatabaseEngine>(DatabaseEngine.Postgres);
     const [version, setVersion] = useState('');
@@ -59,10 +57,10 @@ const CreateDatabaseDialog = ({ projectId, isOpen, onClose }: CreateDatabaseDial
     };
 
     const handleCreate = async () => {
-        if(projectId === null || name.trim() === '') return;
+        if(name.trim() === '') return;
 
         const body = { name: name.trim(), engine, version: version.trim() === '' ? undefined : version.trim() };
-        const created = await create.run({ path: { projectId }, body }).then(() => true, () => false);
+        const created = await create.run({ body }).then(() => true, () => false);
 
         if(!created) return;
         reset();
@@ -163,7 +161,7 @@ interface RestoreDatabaseDialogProps{
 
 const RestoreDatabaseDialog = ({ database, onClose }: RestoreDatabaseDialogProps) => {
     const [backupId, setBackupId] = useState<string | null>(null);
-    const restore = useMutation(databaseRoutes.restore, { invalidates: [databaseRoutes.listByProject] });
+    const restore = useMutation(databaseRoutes.restore, { invalidates: [databaseRoutes.list] });
 
     const backups = database?.backups ?? [];
 
@@ -250,7 +248,7 @@ const DeleteDatabaseDialog = ({ database, onClose }: DeleteDatabaseDialogProps) 
             : `This permanently removes "${database.name}" and its backups. This action cannot be undone.`}
         endpoint={databaseRoutes.remove}
         entityId={database?.id ?? null}
-        invalidates={[databaseRoutes.listByProject]}
+        invalidates={[databaseRoutes.list]}
         copy={copy}
         onClose={onClose}
     />
@@ -271,7 +269,7 @@ const UninstallDialog = ({ install, onClose }: UninstallDialogProps) => (
         confirmLabel='Uninstall'
         endpoint={templateInstallRoutes.remove}
         entityId={install?.id ?? null}
-        invalidates={[templateInstallRoutes.listByProject]}
+        invalidates={[templateInstallRoutes.list]}
         copy={copy}
         onClose={onClose}
     />
@@ -288,28 +286,13 @@ const LoadError = ({ title, error, onRetry }: { title: string; error: Error; onR
 
 const Applications = () => {
     const navigate = useNavigate();
-    const projects = useProjects();
-    const [params, setParams] = useSearchParams();
     const [kind, setKind] = useState<KindFilter>('all');
     const [search, setSearch] = useState('');
 
-    const projectList = projects.data ?? [];
-    const requested = Number(params.get('project')) || null;
-    // A project named in the address is read at once, beside the list that confirms it exists.
-    const projectId = projects.data === null ? requested : pickProject(projects.data, requested)?.id ?? null;
-
-    const selectProject = (id: number) => {
-        setParams((current) => {
-            const next = new URLSearchParams(current);
-            next.set('project', String(id));
-            return next;
-        }, { replace: true });
-    };
-
     // The resource stream refreshes these as their containers change, so none of them polls.
     const repositoriesQuery = useQuery(repositoryRoutes.mine);
-    const databases = useQuery(databaseRoutes.listByProject, projectId !== null && { path: { projectId } });
-    const installsQuery = useQuery(templateInstallRoutes.listByProject, projectId !== null && { path: { projectId } });
+    const databases = useQuery(databaseRoutes.list);
+    const installsQuery = useQuery(templateInstallRoutes.list);
 
     const [createDatabaseOpen, setCreateDatabaseOpen] = useState(false);
     const [deleteAppTarget, setDeleteAppTarget] = useState<Repository | null>(null);
@@ -318,9 +301,9 @@ const Applications = () => {
     const [deleteDatabaseTarget, setDeleteDatabaseTarget] = useState<Database | null>(null);
     const [uninstallTarget, setUninstallTarget] = useState<TemplateInstall | null>(null);
 
-    const backup = useMutation(databaseRoutes.backup, { invalidates: [databaseRoutes.listByProject] });
-    const operate = useMutation(templateInstallRoutes.operate, { invalidates: [templateInstallRoutes.listByProject] });
-    const redeploy = useMutation(templateInstallRoutes.redeploy, { invalidates: [templateInstallRoutes.listByProject] });
+    const backup = useMutation(databaseRoutes.backup, { invalidates: [databaseRoutes.list] });
+    const operate = useMutation(templateInstallRoutes.operate, { invalidates: [templateInstallRoutes.list] });
+    const redeploy = useMutation(templateInstallRoutes.redeploy, { invalidates: [templateInstallRoutes.list] });
 
     const operateInstall = (install: TemplateInstall, operation: TemplateInstallOperation) => {
         void operate.run({ path: { id: install.id }, body: { operation } }).catch(() => undefined);
@@ -334,27 +317,19 @@ const Applications = () => {
         void backup.run({ path: { id: database.id } }).catch(() => undefined);
     };
 
-    if((projects.loading && projects.data === null) || (repositoriesQuery.loading && repositoriesQuery.data === null)){
-        return <PageSkeleton actions={1} columns={5} />;
-    }
-
-    if(projects.error !== undefined && projects.data === null) return <LoadError title='Could not load projects' error={projects.error} onRetry={projects.reload} />;
+    if(repositoriesQuery.loading && repositoriesQuery.data === null) return <PageSkeleton actions={1} columns={5} />;
 
     if(repositoriesQuery.error !== undefined && repositoriesQuery.data === null){
         return <LoadError title='Could not load applications' error={repositoriesQuery.error} onRetry={repositoriesQuery.reload} />;
     }
 
-    const rows = buildRows(
-        repositoriesQuery.data ?? [],
-        projectId === null ? [] : databases.data ?? [],
-        projectId === null ? [] : installsQuery.data ?? []
-    );
+    const rows = buildRows(repositoriesQuery.data ?? [], databases.data ?? [], installsQuery.data ?? []);
 
     const query = search.trim().toLowerCase();
     const filtered = rows.filter((row) => (kind === 'all' || kindOf(row) === kind) && (query === '' || row.name.toLowerCase().includes(query)));
     const narrowed = query !== '' || kind !== 'all';
 
-    const scopedLoading = projectId !== null && ((databases.loading && databases.data === null) || (installsQuery.loading && installsQuery.data === null));
+    const scopedLoading = (databases.loading && databases.data === null) || (installsQuery.loading && installsQuery.data === null);
     const scopedError = databases.error ?? installsQuery.error ?? backup.error ?? operate.error ?? redeploy.error;
 
     return (
@@ -362,14 +337,7 @@ const Applications = () => {
             <ApplicationsHeader
                 kind={kind}
                 counts={countKinds(rows)}
-                filters={{
-                    projects: projectList,
-                    projectId,
-                    search,
-                    onProjectChange: selectProject,
-                    onSearchChange: setSearch
-                }}
-                canAddDatabase={projectId !== null}
+                filters={{ search, onSearchChange: setSearch }}
                 onKindChange={setKind}
                 onAddApplication={() => navigate('/repositories/create')}
                 onAddCompose={() => navigate('/compose/create')}
@@ -415,7 +383,6 @@ const Applications = () => {
             </PageBody>
 
             <CreateDatabaseDialog
-                projectId={projectId}
                 isOpen={createDatabaseOpen}
                 onClose={setCreateDatabaseOpen}
             />

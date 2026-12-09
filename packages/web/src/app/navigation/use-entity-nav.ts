@@ -18,8 +18,7 @@ export interface EntityLink{
 
 export interface EntityNav{
     groups: NavGroup[];
-    projectId: number | null;
-    /* The other applications of the same project, so a neighbour is one click away. */
+    /* The organization's other applications, so a neighbour is one click away. */
     others: EntityLink[];
 }
 
@@ -54,8 +53,8 @@ const databaseItems = (id: string): NavGroup => ({
 
 /*
  * Inside an application the sidebar is that application's navigation: back to the list, its own
- * sections, then its neighbours in the project. Everywhere else this answers null and the sidebar
- * keeps the dashboard's sections.
+ * sections, then the organization's other applications. Everywhere else this answers null and the
+ * sidebar keeps the dashboard's sections.
  */
 export const useEntityNav = (): EntityNav | null => {
     const { pathname } = useLocation();
@@ -63,21 +62,19 @@ export const useEntityNav = (): EntityNav | null => {
     const installId = INSTALL.exec(pathname)?.[1];
     const databaseId = DATABASE.exec(pathname)?.[1];
 
-    // The page on screen reads the same records, so these come from the cache it already filled.
-    const repository = useQuery(repositoryRoutes.get, repositoryId !== undefined && { path: { id: Number(repositoryId) } });
+    // The page on screen reads the same record, so this comes from the cache it already filled.
     const install = useQuery(templateInstallRoutes.get, installId !== undefined && { path: { id: Number(installId) } });
-    const database = useQuery(databaseRoutes.get, databaseId !== undefined && { path: { id: Number(databaseId) } });
-    const projectId = (repositoryId !== undefined ? repository.data?.projectId : installId !== undefined ? install.data?.projectId : database.data?.projectId) ?? null;
 
-    const repositories = useQuery(repositoryRoutes.mine, projectId !== null && {});
-    const installs = useQuery(templateInstallRoutes.listByProject, projectId !== null && { path: { projectId } });
-    const databases = useQuery(databaseRoutes.listByProject, projectId !== null && { path: { projectId } });
+    const inside = repositoryId !== undefined || installId !== undefined || databaseId !== undefined;
+    const repositories = useQuery(repositoryRoutes.mine, inside && {});
+    const installs = useQuery(templateInstallRoutes.list, inside && {});
+    const databases = useQuery(databaseRoutes.list, inside && {});
 
-    if(repositoryId === undefined && installId === undefined && databaseId === undefined) return null;
+    if(!inside) return null;
 
-    const others: EntityLink[] = projectId === null ? [] : [
+    const others: EntityLink[] = [
         ...(repositories.data ?? [])
-            .filter((entry) => entry.projectId === projectId && String(entry.id) !== repositoryId)
+            .filter((entry) => String(entry.id) !== repositoryId)
             .map((entry) => ({ key: `repository-${entry.id}`, label: entry.alias, to: `/repositories/${entry.id}/overview` })),
         ...(installs.data ?? [])
             .filter((entry) => String(entry.id) !== installId)
@@ -93,5 +90,5 @@ export const useEntityNav = (): EntityNav | null => {
             ? installItems(installId, install.data !== null && install.data.compose !== null)
             : databaseItems(databaseId!);
 
-    return { groups: [BACK, items], projectId, others };
+    return { groups: [BACK, items], others };
 };

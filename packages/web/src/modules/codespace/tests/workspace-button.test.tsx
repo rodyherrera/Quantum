@@ -9,7 +9,7 @@ import type { Root } from 'react-dom/client';
 import type { Codespace } from '@quantum/contracts/modules/codespace/domain';
 
 const codespace = (status: CodespaceStatus): Codespace => ({
-    id: 5, name: 'code-shop', organizationId: 1, projectId: 1, userId: 1, repositoryId: 3, templateInstallId: null,
+    id: 5, name: 'code-shop', organizationId: 1, userId: 1, repositoryId: 3, templateInstallId: null,
     imageId: null, networkId: null, containerId: null, portBindingId: null, cpuCores: 1, memoryMb: 2048, diskGb: 10,
     status, accessUrl: 'http://localhost:20010/?folder=/home/coder/project', nodeId: 'local',
     createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z'

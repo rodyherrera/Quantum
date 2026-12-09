@@ -9,7 +9,6 @@ import ErrorState from '@/shared/components/ErrorState';
 import SettingsSection, { SettingsBlock } from '@/shared/components/SettingsSection';
 import Form from '@/shared/components/forms/Form';
 import Field from '@/shared/components/forms/Field';
-import EntitySelect from '@/shared/components/EntitySelect';
 import ConnectGithubPrompt from '@/modules/github/components/ConnectGithubPrompt';
 import RepositoryPicker from '@/modules/github/components/RepositoryPicker';
 import { useForm } from '@pollium/readable-react/forms/useForm';
@@ -17,7 +16,6 @@ import { useQuery } from '@pollium/readable-react/query/useQuery';
 import { useMutation } from '@pollium/readable-react/query/useMutation';
 import { githubRoutes } from '@quantum/contracts/modules/github/routes';
 import { repositoryRoutes } from '@quantum/contracts/modules/repository/routes';
-import { useProjects } from '@/modules/project/hooks/use-projects';
 import { useGithubRepositories } from '@/modules/github/hooks/use-github-repositories';
 import { githubCopy } from '@/modules/github/utils/error-messages';
 import { repositoryCopy } from '@/modules/repository/utils/error-messages';
@@ -31,7 +29,6 @@ import {
 import type { FieldBinding } from '@pollium/readable-react/forms/useForm';
 import type { CreateRepositoryFormValues } from '@/modules/repository/utils/create-repository-form';
 import type { GithubAccount, GithubRepository, RepositoryDetection } from '@quantum/contracts/modules/github/domain';
-import type { Project } from '@quantum/contracts/modules/project/domain';
 
 const TRAIL = [{ label: 'Applications', to: '/applications' }];
 
@@ -111,11 +108,10 @@ interface RepositoryConfigFieldsProps{
     repository: GithubRepository;
     branches: readonly string[];
     detection: RepositoryDetection | null;
-    projects: Project[];
     onBack: () => void;
 }
 
-const RepositoryConfigFields = ({ repository, branches, detection, projects, onBack }: RepositoryConfigFieldsProps) => {
+const RepositoryConfigFields = ({ repository, branches, detection, onBack }: RepositoryConfigFieldsProps) => {
     const navigate = useNavigate();
 
     const create = useMutation(repositoryRoutes.create);
@@ -132,7 +128,7 @@ const RepositoryConfigFields = ({ repository, branches, detection, projects, onB
             <SelectedRepository repository={repository} onBack={onBack} />
 
             <Form form={form} className='flex flex-col gap-7'>
-                <SettingsSection title='Repository' description='What to call it, which branch to deploy, and where it belongs.'>
+                <SettingsSection title='Repository' description='What to call it, and which branch to deploy.'>
                     <SettingsBlock>
                         <div className='grid gap-4 sm:grid-cols-2'>
                             <Field form={form} name='alias' label='Alias' placeholder='my-repository' />
@@ -141,23 +137,6 @@ const RepositoryConfigFields = ({ repository, branches, detection, projects, onB
                                 {(binding) => <OptionSelect binding={binding} label='Branch' options={branchOptions(branches)} />}
                             </Field>
                         </div>
-
-                        <Field form={form} name='projectId'>
-                            {(binding) => (
-                                <div className='flex flex-col gap-1.5'>
-                                    <Label>Project</Label>
-                                    <EntitySelect
-                                        items={projects}
-                                        getKey={(project) => project.id}
-                                        getLabel={(project) => project.name}
-                                        value={(binding.value as number) === 0 ? null : (binding.value as number)}
-                                        onChange={(key) => binding.onChange(Number(key))}
-                                        placeholder='Select a project'
-                                        ariaLabel='Project'
-                                    />
-                                </div>
-                            )}
-                        </Field>
                     </SettingsBlock>
                 </SettingsSection>
 
@@ -206,25 +185,12 @@ interface RepositoryConfigFormProps{
 }
 
 const RepositoryConfigForm = ({ repository, onBack }: RepositoryConfigFormProps) => {
-    const projects = useProjects();
     const path = { owner: repository.owner, repo: repository.name };
     // Read only for the repository picked, beside its detection: listing them for every repository was a call each.
     const detection = useQuery(githubRoutes.detect, { path });
     const branches = useQuery(githubRoutes.branches, { path });
 
-    if((projects.loading && projects.data === null) || (detection.loading && detection.data === null && detection.error === undefined)){
-        return <FieldsSkeleton rows={4} />;
-    }
-
-    if(projects.error !== undefined && projects.data === null){
-        return (
-            <ErrorState
-                title='Could not load projects'
-                description={repositoryCopy(projects.error) ?? ''}
-                onRetry={projects.reload}
-            />
-        );
-    }
+    if(detection.loading && detection.data === null && detection.error === undefined) return <FieldsSkeleton rows={4} />;
 
     return (
         <RepositoryConfigFields
@@ -232,7 +198,6 @@ const RepositoryConfigForm = ({ repository, onBack }: RepositoryConfigFormProps)
             repository={repository}
             branches={branches.data ?? [repository.defaultBranch]}
             detection={detection.data}
-            projects={projects.data ?? []}
             onBack={onBack}
         />
     );

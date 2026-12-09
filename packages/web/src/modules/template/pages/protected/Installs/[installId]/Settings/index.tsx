@@ -26,7 +26,7 @@ const CONTROL = 'w-full sm:w-60';
 /* The stack's name, saved as it is typed. */
 const GeneralSection = ({ install }: { install: TemplateInstall }) => {
     const [name, setName] = useState(install.name);
-    const rename = useMutation(templateInstallRoutes.update, { path: { id: install.id }, invalidates: [templateInstallRoutes.listByProject] });
+    const rename = useMutation(templateInstallRoutes.update, { path: { id: install.id }, invalidates: [templateInstallRoutes.list] });
     const saver = useAutosave<string>({
         value: name,
         canSave: (value) => value.trim() !== '',
@@ -162,10 +162,10 @@ const DangerZone = ({ install }: { install: TemplateInstall }) => {
                 confirmLabel='Uninstall'
                 endpoint={templateInstallRoutes.remove}
                 entityId={install.id}
-                invalidates={[templateInstallRoutes.listByProject]}
+                invalidates={[templateInstallRoutes.list]}
                 copy={copy}
                 onClose={() => setOpen(false)}
-                onRemoved={() => navigate(`/applications?project=${install.projectId}`)}
+                onRemoved={() => navigate('/applications')}
             />
         </SettingsSection>
     );

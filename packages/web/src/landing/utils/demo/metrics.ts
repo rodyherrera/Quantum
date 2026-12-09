@@ -16,7 +16,6 @@ const sample = (index: number, at: number, previous: Metric | undefined): Metric
         organizationId: 1,
         containerId: 31,
         repositoryId: 12,
-        projectId: 1,
         userId: 1,
         nodeId: 'local',
         cpuPercent: Math.round(cpuPercent * 10) / 10,

@@ -1,6 +1,5 @@
-import { useState, useMemo } from 'react';
-import { PageSkeleton, TableSkeleton } from '@/shared/components/skeletons';
-import { useRememberedSelection } from '@/shared/hooks/use-remembered-selection';
+import { useState } from 'react';
+import { TableSkeleton } from '@/shared/components/skeletons';
 import { Button } from '@heroui/react';
 import { Trash2 } from 'lucide-react';
 import PageBar from '@/shared/components/layout/PageBar';
@@ -8,13 +7,11 @@ import PageBody from '@/shared/components/layout/PageBody';
 import ListRow from '@/shared/components/list/ListRow';
 import ListPageShell from '@/shared/components/ListPageShell';
 import DeleteConfirmDialog from '@/shared/components/DeleteConfirmDialog';
-import EntitySelect from '@/shared/components/EntitySelect';
 import StatusText from '@/shared/components/StatusText';
 import CreateCodespaceDialog from '@/modules/codespace/components/CreateCodespaceDialog';
 import CodespaceAccessDialog from '@/modules/codespace/components/CodespaceAccessDialog';
 import { useQuery } from '@pollium/readable-react/query/useQuery';
 import { codespaceRoutes } from '@quantum/contracts/modules/codespace/routes';
-import { useProjects } from '@/modules/project/hooks/use-projects';
 import { codespaceStatusColor, codespaceStatusLabel, isCodespaceTransient } from '@/modules/codespace/utils/status';
 import { codespaceCopy as copy } from '@/modules/codespace/utils/error-messages';
 import { formatBytes } from '@/shared/utils/format-bytes';
@@ -40,7 +37,7 @@ const DeleteCodespaceDialog = ({ codespace, onClose }: DeleteCodespaceDialogProp
             : `This permanently removes "${codespace.name}" and its container. This action cannot be undone.`}
         endpoint={codespaceRoutes.remove}
         entityId={codespace?.id ?? null}
-        invalidates={[codespaceRoutes.listByProject]}
+        invalidates={[codespaceRoutes.list]}
         copy={copy}
         onClose={onClose}
     />
@@ -82,12 +79,8 @@ const CodespaceRow = ({ codespace, onAccess, onDelete }: CodespaceRowProps) => (
 );
 
 const Codespaces = () => {
-    const projects = useProjects();
-    const projectItemsIds = useMemo(() => (projects.data ?? []).map((entry) => entry.id), [projects.data]);
-    const [projectId, setProjectId] = useRememberedSelection<number>('codespaces.project', projectItemsIds);
-
     // A codespace that is still starting is asked about until it settles; nothing else tells when it does.
-    const codespaces = useQuery(codespaceRoutes.listByProject, projectId !== null && { path: { projectId } }, {
+    const codespaces = useQuery(codespaceRoutes.list, {}, {
         pollMs: (data) => data?.some((codespace) => isCodespaceTransient(codespace.status)) ? 5000 : false
     });
 
@@ -95,12 +88,8 @@ const Codespaces = () => {
     const [accessTarget, setAccessTarget] = useState<Codespace | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<Codespace | null>(null);
 
-    if(projects.loading && projects.data === null){
-        return <PageSkeleton actions={1} columns={3} />;
-    }
-
     const newCodespace = (
-        <Button size='sm' aria-label='New codespace' isDisabled={projectId === null} onPress={() => setCreateOpen(true)}>
+        <Button size='sm' aria-label='New codespace' onPress={() => setCreateOpen(true)}>
             <span className='sm:hidden'>New</span>
             <span className='hidden sm:inline'>New codespace</span>
         </Button>
@@ -108,39 +97,20 @@ const Codespaces = () => {
 
     return (
         <>
-            <PageBar title='Codespaces' actions={projects.error === undefined ? newCodespace : undefined}>
-                {projects.error === undefined ? (
-                    <div className='w-32 py-1 pl-1 sm:w-44'>
-                        <EntitySelect
-                            items={projects.data ?? []}
-                            getKey={(project) => project.id}
-                            getLabel={(project) => project.name}
-                            value={projectId}
-                            onChange={(key) => setProjectId(Number(key))}
-                            placeholder='Select a project'
-                            ariaLabel='Project'
-                        />
-                    </div>
-                ) : undefined}
-            </PageBar>
+            <PageBar title='Codespaces' actions={newCodespace} />
 
             <PageBody variant='flush' fill>
                 <ListPageShell
-                    loading={projects.error === undefined && codespaces.loading && codespaces.data === null}
+                    loading={codespaces.loading && codespaces.data === null}
                     skeleton={<TableSkeleton columns={3} />}
-                    error={projects.error ?? codespaces.error}
-                    errorTitle={projects.error === undefined ? 'Could not load codespaces' : 'Could not load projects'}
+                    error={codespaces.error}
+                    errorTitle='Could not load codespaces'
                     getErrorDescription={copy}
-                    onRetry={projects.error === undefined ? codespaces.reload : projects.reload}
-                    showPrompt={projects.error === undefined && projectId === null}
-                    prompt={{
-                        title: 'Select a project',
-                        description: 'Pick one of your projects to see its codespaces.'
-                    }}
+                    onRetry={codespaces.reload}
                     isEmpty={(codespaces.data ?? []).length === 0}
                     empty={{
                         title: 'No codespaces yet',
-                        description: 'Create one to get a cloud dev environment for this project.',
+                        description: 'Create one to get a cloud dev environment in your organization.',
                         action: (
                             <Button onPress={() => setCreateOpen(true)}>
                                 New codespace
@@ -156,13 +126,7 @@ const Codespaces = () => {
                 </ListPageShell>
             </PageBody>
 
-            {projectId !== null && (
-                <CreateCodespaceDialog
-                    projectId={projectId}
-                    isOpen={createOpen}
-                    onClose={setCreateOpen}
-                />
-            )}
+            <CreateCodespaceDialog isOpen={createOpen} onClose={setCreateOpen} />
 
             <CodespaceAccessDialog
                 key={accessTarget?.id ?? 'access'}

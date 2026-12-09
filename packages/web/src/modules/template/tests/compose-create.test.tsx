@@ -8,7 +8,6 @@ import { capturedRequests, routeFetch } from '@/shared/tests/fetch-stub';
 import type { StubAnswer } from '@/shared/tests/fetch-stub';
 import { COMPOSE_STARTER } from '@/modules/template/utils/compose-starter';
 import type { Root } from 'react-dom/client';
-import type { Project } from '@quantum/contracts/modules/project/domain';
 import type { GithubRepository } from '@quantum/contracts/modules/github/domain';
 
 const navigate = vi.fn();
@@ -17,11 +16,6 @@ vi.mock('react-router-dom', () => ({
     useNavigate: () => navigate,
     Link: ({ children }: { children: unknown }) => children
 }));
-
-const PROJECT: Project = {
-    id: 7, name: 'Shop', slug: 'shop', isDefault: true, organizationId: 3,
-    createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z'
-};
 
 const LEARN: GithubRepository = {
     name: 'learn', fullName: 'pollium/learn', owner: 'pollium', private: true, defaultBranch: 'main',
@@ -76,7 +70,7 @@ afterEach(async () => {
 describe('deploy a stack', () => {
     const stub = (routes: Record<string, StubAnswer>) => {
         useTenantStore.getState().setOrganizationId(3);
-        routeFetch({ 'GET /project/organization/3': [200, { data: [PROJECT] }], ...routes });
+        routeFetch(routes);
     };
 
     const sent = async (method: string, path: string): Promise<unknown> => {
@@ -95,7 +89,7 @@ describe('deploy a stack', () => {
                 variables: [{ name: 'DATABASE_URL', required: true }, { name: 'JWT_SECRET', required: true }, { name: 'PG_VERSION', required: false }],
                 problem: null
             } }],
-            'POST /template/install/project/7/source': [200, { data: { id: 11 } }]
+            'POST /template/install/source': [200, { data: { id: 11 } }]
         });
         await render();
 
@@ -127,7 +121,7 @@ describe('deploy a stack', () => {
         await act(async () => { button('Deploy').click(); });
         await settle();
 
-        expect(await sent('POST', '/template/install/project/7/source')).toEqual({
+        expect(await sent('POST', '/template/install/source')).toEqual({
             name: 'learn', owner: 'pollium', repo: 'learn', branch: 'main', composePath: 'docker-compose.yml',
             deployOn: 'push', variables: { DATABASE_URL: 'postgres://db/learn', JWT_SECRET: expect.stringMatching(/^[0-9a-f]{64}$/) }
         });
@@ -138,7 +132,7 @@ describe('deploy a stack', () => {
         stub({
             'GET /github/account': [200, { data: {} }],
             'GET /github/repository': [200, { data: [] }],
-            'POST /template/install/project/7/compose': [200, { data: { id: 12 } }]
+            'POST /template/install/compose': [200, { data: { id: 12 } }]
         });
         await render();
 
@@ -155,7 +149,7 @@ describe('deploy a stack', () => {
         await act(async () => { button('Deploy').click(); });
         await settle();
 
-        expect(await sent('POST', '/template/install/project/7/compose')).toEqual({ name: 'shop', compose: COMPOSE_STARTER });
-        expect(navigate).toHaveBeenCalledWith('/applications?project=7');
+        expect(await sent('POST', '/template/install/compose')).toEqual({ name: 'shop', compose: COMPOSE_STARTER });
+        expect(navigate).toHaveBeenCalledWith('/applications');
     });
 });

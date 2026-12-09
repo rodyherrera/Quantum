@@ -10,7 +10,7 @@ import type { TemplateInstall, TemplateInstallService } from '@quantum/contracts
 
 const OWNER = 'acme';
 
-const SCOPE = { userId: 1, organizationId: 1, projectId: 1 };
+const SCOPE = { userId: 1, organizationId: 1 };
 
 interface RepositorySeed{
     id: number;
