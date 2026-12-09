@@ -119,7 +119,6 @@ export interface TemplateInstall extends BaseEntity{
     name: string;
     templateId: number | null;
     compose: string | null;
-    projectId: number;
     organizationId: number | null;
     userId: number | null;
     nodeId: string;

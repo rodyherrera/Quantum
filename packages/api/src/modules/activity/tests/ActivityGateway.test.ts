@@ -24,8 +24,8 @@ const connectStream = (userId: number) =>
 const seedEvent = async (attributes: DeepPartial<ActivityEvent>): Promise<ActivityEvent> => {
     return Object.assign(ActivityEvent.create(), {
         level: ActivityLevel.Info,
-        title: 'Created project',
-        message: 'POST /project → 201',
+        title: 'Created database',
+        message: 'POST /database → 202',
         ts: new Date()
     }, attributes).save();
 };

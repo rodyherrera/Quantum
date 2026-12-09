@@ -13,21 +13,16 @@ import type { CreateCodespaceInput } from '@quantum/contracts/modules/codespace/
 export default class CodespaceController extends BaseController{
     #service = new CodespaceService();
 
-    @Route(codespaceRoutes.listByProject)
-    listByProject(@OrdinalParam('projectId') projectId: number, @Tenant() tenant: Tenant){
-        return this.#service.listForProject(tenant, projectId);
+    @Route(codespaceRoutes.list)
+    list(@Tenant() tenant: Tenant){
+        return this.#service.list(tenant);
     }
 
     @Route(codespaceRoutes.create)
     @Status(201)
     @Middleware(RequirePermission('deploy'))
-    create(
-        @CurrentUser() userId: number,
-        @OrdinalParam('projectId') projectId: number,
-        @Tenant() tenant: Tenant,
-        @Body() body: CreateCodespaceInput
-    ){
-        return this.#service.create(userId, tenant, projectId, body);
+    create(@CurrentUser() userId: number, @Tenant() tenant: Tenant, @Body() body: CreateCodespaceInput){
+        return this.#service.create(userId, tenant, body);
     }
 
     @Route(codespaceRoutes.access)

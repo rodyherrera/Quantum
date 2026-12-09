@@ -13,9 +13,9 @@ import type { CreateDatabaseInput, RestoreDatabaseInput } from '@quantum/contrac
 export default class DatabaseController extends BaseController{
     #service = new DatabaseService();
 
-    @Route(databaseRoutes.listByProject)
-    list(@OrdinalParam('projectId') projectId: number, @Tenant() tenant: Tenant){
-        return this.#service.listForProject(tenant, projectId);
+    @Route(databaseRoutes.list)
+    list(@Tenant() tenant: Tenant){
+        return this.#service.list(tenant);
     }
 
     @Route(databaseRoutes.get)
@@ -25,14 +25,9 @@ export default class DatabaseController extends BaseController{
 
     @Route(databaseRoutes.create)
     @Status(202)
-    @Middleware(RequirePermission('project:write'))
-    create(
-        @CurrentUser() userId: number,
-        @OrdinalParam('projectId') projectId: number,
-        @Tenant() tenant: Tenant,
-        @Body() body: CreateDatabaseInput
-    ){
-        return this.#service.create(userId, tenant, projectId, body);
+    @Middleware(RequirePermission('database:write'))
+    create(@CurrentUser() userId: number, @Tenant() tenant: Tenant, @Body() body: CreateDatabaseInput){
+        return this.#service.create(userId, tenant, body);
     }
 
     @Route(databaseRoutes.remove)

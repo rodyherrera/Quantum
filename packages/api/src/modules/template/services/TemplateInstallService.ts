@@ -2,7 +2,7 @@ import { eventBus } from '@pollium/readable/events/EventBus';
 import { TemplateInstallErrors } from '@quantum/contracts/modules/template/errors';
 import { randomBytes } from 'node:crypto';
 import { In } from 'typeorm';
-import Project from '@/modules/project/models/Project';
+import { actingOrganizationId } from '@/shared/tenancy';
 import DockerContainer from '@/modules/docker/models/DockerContainer';
 import ContainerOps from '@/modules/deployment/orchestrator/ContainerOps';
 import { repositoryTenantOf } from '@/modules/repository/services/repositoryTenant';
@@ -69,11 +69,9 @@ export default class TemplateInstallService{
     #github = new GithubRepositoryService();
     #webhooks = new GithubWebhookService();
 
-    async install(userId: number, tenant: Tenant, projectId: number, input: InstallTemplateInput): Promise<TemplateInstallPayload>{
-        const [project, template] = await Promise.all([
-            this.#projectFor(tenant, projectId),
-            this.#templates.get(tenant, input.templateId)
-        ]);
+    async install(userId: number, tenant: Tenant, input: InstallTemplateInput): Promise<TemplateInstallPayload>{
+        const organizationId = actingOrganizationId(tenant);
+        const template = await this.#templates.get(tenant, input.templateId);
         const inputsEnc = this.#resolveInputs(template, input.inputs ?? {});
 
         const install = await TemplateInstall.create({
@@ -81,8 +79,7 @@ export default class TemplateInstallService{
             compose: null,
             spec: null,
             name: input.name,
-            organizationId: project.organizationId,
-            projectId: project.id,
+            organizationId,
             userId,
             nodeId: process.env.NODE_ID ?? 'local',
             inputsEnc,
@@ -93,8 +90,8 @@ export default class TemplateInstallService{
         return this.present(install);
     }
 
-    async createCompose(userId: number, tenant: Tenant, projectId: number, input: CreateComposeInstallInput): Promise<TemplateInstallPayload>{
-        const project = await this.#projectFor(tenant, projectId);
+    async createCompose(userId: number, tenant: Tenant, input: CreateComposeInstallInput): Promise<TemplateInstallPayload>{
+        const organizationId = actingOrganizationId(tenant);
         const spec = composeToSpec(interpolateCompose(input.compose, {}, { strict: false }));
 
         const install = await TemplateInstall.create({
@@ -102,8 +99,7 @@ export default class TemplateInstallService{
             compose: input.compose,
             spec,
             name: input.name,
-            organizationId: project.organizationId,
-            projectId: project.id,
+            organizationId,
             userId,
             nodeId: process.env.NODE_ID ?? 'local',
             inputsEnc: null,
@@ -203,25 +199,20 @@ export default class TemplateInstallService{
         return secretCipher.encrypt(JSON.stringify(resolved));
     }
 
-    async listForProject(tenant: Tenant, projectId: number): Promise<TemplateInstallPayload[]>{
-        if(!tenant.isPlatformAdmin){
-            const project = await Project.findOneBy({ id: projectId });
-            if(!project || !this.#inCallerOrg(project, tenant)) throw TemplateInstallErrors.Forbidden();
-        }
-        return this.#presentAll(await TemplateInstall.find({ where: { projectId }, order: { id: 'ASC' } }));
+    async list(tenant: Tenant): Promise<TemplateInstallPayload[]>{
+        const organizationId = actingOrganizationId(tenant);
+        return this.#presentAll(await TemplateInstall.find({ where: { organizationId }, order: { id: 'ASC' } }));
     }
 
     async get(tenant: Tenant, id: number): Promise<TemplateInstall>{
         const install = await TemplateInstall.findOneBy({ id });
-        if(!install) throw TemplateInstallErrors.NotFound();
-        await this.#assertProjectVisible(tenant, install.projectId);
+        if(!install || !this.#visible(install, tenant)) throw TemplateInstallErrors.NotFound();
         return install;
     }
 
     async remove(userId: number | null, tenant: Tenant, id: number): Promise<void>{
         const install = await TemplateInstall.findOneBy({ id });
-        if(!install) throw TemplateInstallErrors.NotFound();
-        await this.#assertProjectVisible(tenant, install.projectId);
+        if(!install || !this.#visible(install, tenant)) throw TemplateInstallErrors.NotFound();
 
         const { services, networkId, source, webhookId } = install;
         const unhooked = source !== null && webhookId !== null && install.userId !== null
@@ -303,8 +294,8 @@ export default class TemplateInstallService{
         return { composeFiles, composePath, variables: composeVariables(text), problem: this.#problemOf(text) };
     }
 
-    async createFromSource(userId: number, tenant: Tenant, projectId: number, input: CreateSourceInstallInput): Promise<TemplateInstallPayload>{
-        const project = await this.#projectFor(tenant, projectId);
+    async createFromSource(userId: number, tenant: Tenant, input: CreateSourceInstallInput): Promise<TemplateInstallPayload>{
+        const organizationId = actingOrganizationId(tenant);
         const source: StackSource = {
             owner: input.owner, repo: input.repo, branch: input.branch, composePath: input.composePath, deployOn: input.deployOn
         };
@@ -318,8 +309,7 @@ export default class TemplateInstallService{
             compose: text,
             spec,
             name: input.name,
-            organizationId: project.organizationId,
-            projectId: project.id,
+            organizationId,
             userId,
             nodeId: process.env.NODE_ID ?? 'local',
             inputsEnc: Object.keys(variables).length === 0 ? null : secretCipher.encrypt(JSON.stringify(variables)),
@@ -460,7 +450,6 @@ export default class TemplateInstallService{
     #startProvisioning(install: TemplateInstall, userId: number){
         eventBus.emit('template.installed', {
             templateInstallId: install.id,
-            projectId: install.projectId,
             templateId: install.templateId,
             userId
         });
@@ -472,20 +461,8 @@ export default class TemplateInstallService{
         return spec;
     }
 
-    async #projectFor(tenant: Tenant, projectId: number): Promise<Project>{
-        const project = await Project.findOneBy({ id: projectId });
-        if(!project) throw TemplateInstallErrors.NotFound();
-        if(!tenant.isPlatformAdmin && !this.#inCallerOrg(project, tenant)) throw TemplateInstallErrors.Forbidden();
-        return project;
-    }
-
-    async #assertProjectVisible(tenant: Tenant, projectId: number): Promise<void>{
-        if(tenant.isPlatformAdmin) return;
-        const project = await Project.findOneBy({ id: projectId });
-        if(!project || !this.#inCallerOrg(project, tenant)) throw TemplateInstallErrors.NotFound();
-    }
-
-    #inCallerOrg(project: Project, tenant: Tenant): boolean{
-        return tenant.organizationIds.includes(project.organizationId);
+    #visible(install: TemplateInstall, tenant: Tenant): boolean{
+        if(tenant.isPlatformAdmin) return true;
+        return install.organizationId !== null && tenant.organizationIds.includes(install.organizationId);
     }
 }

@@ -5,7 +5,7 @@ import { TemplateInstallStatus } from '@quantum/contracts/modules/template/domai
 import type { ServiceEnvironment, StackSource, TemplateInstallService, TemplateSpec } from '@quantum/contracts/modules/template/domain';
 
 @Entity()
-@Index(['projectId'])
+@Index(['organizationId'])
 export default class TemplateInstall extends BaseModel{
     @Column({ type: 'int', nullable: true })
     templateId!: number | null;
@@ -21,9 +21,6 @@ export default class TemplateInstall extends BaseModel{
 
     @Column({ type: 'int', nullable: true })
     organizationId!: number | null;
-
-    @Column('int')
-    projectId!: number;
 
     @Column({ type: 'int', nullable: true })
     userId!: number | null;

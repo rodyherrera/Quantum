@@ -17,18 +17,18 @@ import type { ActivityEvent } from '../activity/domain';
 
 export const templateRoutes = {
     list: get<Template[]>('/template'),
-    install: post<InstallTemplateInput, TemplateInstall>('/template/project/:projectId/install')
+    install: post<InstallTemplateInput, TemplateInstall>('/template/install')
 };
 
 export const templateInstallRoutes = {
-    listByProject: get<TemplateInstall[]>('/template/install/project/:projectId'),
+    list: get<TemplateInstall[]>('/template/install'),
     get: get<TemplateInstall>('/template/install/:id'),
     update: patch<UpdateTemplateInstallInput, TemplateInstall>('/template/install/:id'),
     operate: post<TemplateInstallOperationInput, TemplateInstall>('/template/install/:id/operate'),
     remove: del('/template/install/:id'),
-    createCompose: post<CreateComposeInstallInput, TemplateInstall>('/template/install/project/:projectId/compose'),
+    createCompose: post<CreateComposeInstallInput, TemplateInstall>('/template/install/compose'),
     inspectSource: post<InspectStackSourceInput, StackSourceInspection>('/template/source/inspect'),
-    createFromSource: post<CreateSourceInstallInput, TemplateInstall>('/template/install/project/:projectId/source'),
+    createFromSource: post<CreateSourceInstallInput, TemplateInstall>('/template/install/source'),
     updateSource: patch<UpdateStackSourceInput, TemplateInstall>('/template/install/:id/source'),
     updateCompose: patch<UpdateComposeInput, TemplateInstall>('/template/install/:id/compose'),
     redeploy: post<never, TemplateInstall>('/template/install/:id/redeploy'),

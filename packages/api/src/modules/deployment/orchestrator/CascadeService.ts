@@ -1,6 +1,5 @@
 import { logger } from '@pollium/readable/app/logger';
 import { mapLimit } from '@/shared/concurrency';
-import { In } from 'typeorm';
 import Repository from '@/modules/repository/models/Repository';
 import Deployment from '../models/Deployment';
 import DockerContainer from '@/modules/docker/models/DockerContainer';
@@ -22,7 +21,7 @@ type DeleteFn = () => Promise<{ affected?: number | null }>;
 export default class CascadeService{
     async deleteByOrganization(organizationId: number): Promise<Record<string, number>>{
         const deleted: Record<string, number> = {};
-        await this.#teardownContainers({ organizationId });
+        await this.#teardownContainers(organizationId);
         deleted.networks = await this.#teardownNetworks(organizationId);
         deleted.repositories = await this.#safe(() => Repository.delete({ organizationId }));
         deleted.deployments = await this.#safe(() => Deployment.delete({ organizationId }));
@@ -37,47 +36,12 @@ export default class CascadeService{
         return deleted;
     }
 
-    async deleteByProject(projectId: number): Promise<Record<string, number>>{
-        const deleted: Record<string, number> = {};
-        await this.#teardownContainers({ projectId });
-        const repositoryIds = await this.#repositoryIds(projectId);
-        deleted.repositories = await this.#safe(() => Repository.delete({ projectId }));
-        deleted.deployments = repositoryIds.length === 0
-            ? 0
-            : await this.#safe(() => Deployment.delete({ repositoryId: In(repositoryIds) }));
-        deleted.databases = await this.#safe(() => Database.delete({ projectId }));
-        deleted.templateInstalls = await this.#safe(() => TemplateInstall.delete({ projectId }));
-        deleted.codespaces = await this.#safe(() => Codespace.delete({ projectId }));
-        deleted.metrics = await this.#safe(() => Metric.delete({ projectId }));
-        logger.info(`project ${projectId} cascade complete`, { scope: 'orchestrator.cascade' });
-        return deleted;
-    }
-
-    async #repositoryIds(projectId: number): Promise<number[]>{
-        const repositories = await Repository.find({ where: { projectId }, select: { id: true } });
-        return repositories.map((repository) => repository.id);
-    }
-
-    async #teardownContainers(scope: { organizationId: number } | { projectId: number }): Promise<void>{
-        const containers = await this.#containersFor(scope);
+    async #teardownContainers(organizationId: number): Promise<void>{
+        const containers = await DockerContainer.find({ where: { organizationId } });
         await mapLimit(containers, REMOVALS_IN_FLIGHT, (container) => new ContainerOps(container).removeContainer().catch(() => {
             logger.warn(`cascade: could not remove container ${container.dockerContainerName}`, { scope: 'orchestrator.cascade' });
         }));
-        if('organizationId' in scope){
-            await this.#safe(() => DockerContainer.delete({ organizationId: scope.organizationId }));
-            return;
-        }
-        const repositoryIds = await this.#repositoryIds(scope.projectId);
-        if(repositoryIds.length > 0){
-            await this.#safe(() => DockerContainer.delete({ repositoryId: In(repositoryIds) }));
-        }
-    }
-
-    async #containersFor(scope: { organizationId: number } | { projectId: number }): Promise<DockerContainer[]>{
-        if('organizationId' in scope) return DockerContainer.find({ where: { organizationId: scope.organizationId } });
-        const repositoryIds = await this.#repositoryIds(scope.projectId);
-        if(repositoryIds.length === 0) return [];
-        return DockerContainer.find({ where: { repositoryId: In(repositoryIds) } });
+        await this.#safe(() => DockerContainer.delete({ organizationId }));
     }
 
     async #teardownNetworks(organizationId: number): Promise<number>{

@@ -6,8 +6,7 @@ export type TenantAction =
     | 'read'
     | 'deploy'
     | 'repo:write'
-    | 'project:write'
-    | 'project:delete'
+    | 'database:write'
     | 'member:manage'
     | 'token:manage'
     | 'registry:manage'
@@ -15,8 +14,8 @@ export type TenantAction =
     | 'org:delete';
 
 const PERMISSIONS: Record<OrganizationRole, Set<TenantAction>> = {
-    [OrganizationRole.Owner]: new Set<TenantAction>(['read', 'deploy', 'repo:write', 'project:write', 'project:delete', 'member:manage', 'token:manage', 'registry:manage', 'org:settings', 'org:delete']),
-    [OrganizationRole.Admin]: new Set<TenantAction>(['read', 'deploy', 'repo:write', 'project:write', 'project:delete', 'member:manage', 'token:manage', 'registry:manage']),
+    [OrganizationRole.Owner]: new Set<TenantAction>(['read', 'deploy', 'repo:write', 'database:write', 'member:manage', 'token:manage', 'registry:manage', 'org:settings', 'org:delete']),
+    [OrganizationRole.Admin]: new Set<TenantAction>(['read', 'deploy', 'repo:write', 'database:write', 'member:manage', 'token:manage', 'registry:manage']),
     [OrganizationRole.Member]: new Set<TenantAction>(['read', 'deploy', 'repo:write']),
     [OrganizationRole.Viewer]: new Set<TenantAction>(['read'])
 };

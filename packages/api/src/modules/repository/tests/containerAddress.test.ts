@@ -12,13 +12,13 @@ useApp();
 
 describe('repository address', () => {
     it('reports the internal address next to the container status', async () => {
-        const { user, org, project } = await seed.orgContext();
+        const { user, org } = await seed.orgContext();
         const repository = await Repository.create({
             name: 'Shop Web', alias: 'shop-web', owner: null, branch: 'main', webhookId: null,
             buildCommand: '', installCommand: '', startCommand: 'npm start', rootDirectory: '/',
             framework: null, runtime: 'node', runtimeVersion: null, outputDirectory: null,
             dockerfilePath: null, image: null, url: 'https://github.com/acme/shop-web', port: 3000,
-            userId: user.id, organizationId: org.id, projectId: project.id
+            userId: user.id, organizationId: org.id
         }).save();
         const network = await DockerNetwork.create({
             name: 'shop-web', dockerNetworkName: 'quantum-network-7', subnet: '10.1.2.0/24',

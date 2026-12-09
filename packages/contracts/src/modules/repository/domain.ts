@@ -50,7 +50,6 @@ export interface Repository extends BaseEntity{
     volumes: string[];
     userId: number;
     organizationId: number | null;
-    projectId: number;
     sourceType: SourceType;
 }
 

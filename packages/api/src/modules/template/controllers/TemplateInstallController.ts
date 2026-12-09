@@ -23,9 +23,9 @@ import type {
 export default class TemplateInstallController extends BaseController{
     #service = new TemplateInstallService();
 
-    @Route(templateInstallRoutes.listByProject)
-    listByProject(@Tenant() tenant: Tenant, @OrdinalParam('projectId') projectId: number){
-        return this.#service.listForProject(tenant, projectId);
+    @Route(templateInstallRoutes.list)
+    list(@Tenant() tenant: Tenant){
+        return this.#service.list(tenant);
     }
 
     @Route(templateInstallRoutes.get)
@@ -36,13 +36,8 @@ export default class TemplateInstallController extends BaseController{
     @Route(templateInstallRoutes.createCompose)
     @Status(201)
     @Middleware(RequirePermission('deploy'))
-    createCompose(
-        @CurrentUser() userId: number,
-        @Tenant() tenant: Tenant,
-        @OrdinalParam('projectId') projectId: number,
-        @Body() body: CreateComposeInstallInput
-    ){
-        return this.#service.createCompose(userId, tenant, projectId, body);
+    createCompose(@CurrentUser() userId: number, @Tenant() tenant: Tenant, @Body() body: CreateComposeInstallInput){
+        return this.#service.createCompose(userId, tenant, body);
     }
 
     @Route(templateInstallRoutes.updateCompose)
@@ -82,13 +77,8 @@ export default class TemplateInstallController extends BaseController{
     @Route(templateInstallRoutes.createFromSource)
     @Status(201)
     @Middleware(RequirePermission('deploy'))
-    createFromSource(
-        @CurrentUser() userId: number,
-        @Tenant() tenant: Tenant,
-        @OrdinalParam('projectId') projectId: number,
-        @Body() body: CreateSourceInstallInput
-    ){
-        return this.#service.createFromSource(userId, tenant, projectId, body);
+    createFromSource(@CurrentUser() userId: number, @Tenant() tenant: Tenant, @Body() body: CreateSourceInstallInput){
+        return this.#service.createFromSource(userId, tenant, body);
     }
 
     @Route(templateInstallRoutes.updateSource)

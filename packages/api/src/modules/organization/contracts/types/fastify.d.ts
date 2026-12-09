@@ -2,10 +2,8 @@ import type { OrganizationRole } from '@quantum/contracts/modules/organization/d
 
 export interface Tenant{
     organizationId: number | null;
-    projectId: number | null;
     role: OrganizationRole;
     organizationIds: number[];
-    projectIds: number[];
     isPlatformAdmin: boolean;
 }
 

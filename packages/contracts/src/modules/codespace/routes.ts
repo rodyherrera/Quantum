@@ -3,8 +3,8 @@ import type { CreateCodespaceInput } from './http';
 import type { Codespace, CodespaceAccess } from './domain';
 
 export const codespaceRoutes = {
-    listByProject: get<Codespace[]>('/codespace/project/:projectId'),
-    create: post<CreateCodespaceInput, Codespace>('/codespace/project/:projectId'),
+    list: get<Codespace[]>('/codespace'),
+    create: post<CreateCodespaceInput, Codespace>('/codespace'),
     access: get<CodespaceAccess>('/codespace/:id/access'),
     remove: del('/codespace/:id'),
     forRepository: get<Codespace>('/codespace/repository/:repositoryId'),

@@ -6,7 +6,6 @@ import { authRoutes } from '@quantum/contracts/modules/auth/routes';
 import { UserRole } from '@quantum/contracts/modules/user/domain';
 import User from '@/modules/user/models/User';
 import Organization from '@/modules/organization/models/Organization';
-import Project from '@/modules/project/models/Project';
 import JWTService from '@/modules/auth/services/JWTService';
 import type { SignUpInput } from '@quantum/contracts/modules/auth/http';
 
@@ -38,9 +37,6 @@ describe('auth', () => {
 
         const organization = await Organization.findOneBy({ id: updated!.defaultOrganizationId! });
         expect(organization?.name).toBe('Default');
-
-        const project = await Project.findOneBy({ organizationId: organization!.id });
-        expect(project).toMatchObject({ name: 'Default Project', isDefault: true });
     });
 
     it('rejects sign-up with mismatched passwords', async () => {

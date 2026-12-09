@@ -4,7 +4,6 @@ export interface Metric extends BaseEntity{
     organizationId: number | null;
     containerId: number | null;
     repositoryId: number | null;
-    projectId: number | null;
     userId: number | null;
     nodeId: string;
     cpuPercent: number;

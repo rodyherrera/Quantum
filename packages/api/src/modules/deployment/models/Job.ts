@@ -28,9 +28,6 @@ export default class Job extends BaseModel{
     deploymentId!: number | null;
 
     @Column({ type: 'int', nullable: true })
-    projectId!: number | null;
-
-    @Column({ type: 'int', nullable: true })
     organizationId!: number | null;
 
     @Column({ type: 'int', nullable: true })
