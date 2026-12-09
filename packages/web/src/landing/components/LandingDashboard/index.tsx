@@ -1,7 +1,6 @@
 import AppSidebar from '@/shared/components/layout/AppSidebar';
 import PageBody from '@/shared/components/layout/PageBody';
 import ApplicationsHeader from '@/modules/application/components/ApplicationsHeader';
-import ApplicationsFilters from '@/modules/application/components/ApplicationsFilters';
 import ApplicationsList from '@/modules/application/components/ApplicationsList';
 import { OrganizationTrigger } from '@/modules/organization/components/OrganizationSwitcher';
 import { AccountLink } from '@/modules/auth/components/SessionAccount';
@@ -23,26 +22,17 @@ const LandingDashboard = () => (
             account={<AccountLink user={DEMO_USER} />}
         />
 
-        <main className='my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-[0.625rem] border border-separator bg-background'>
+        <main className='@container my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-[0.625rem] border border-separator bg-background'>
             <ApplicationsHeader
                 kind='all'
                 counts={COUNTS}
+                filters={{ projects: PROJECTS, projectId: 1, search: '', onProjectChange: IDLE, onSearchChange: IDLE }}
                 canAddDatabase
                 onKindChange={IDLE}
                 onAddApplication={IDLE}
                 onAddCompose={IDLE}
                 onAddDatabase={IDLE}
                 onInstallTemplate={IDLE}
-            />
-
-            <ApplicationsFilters
-                projects={PROJECTS}
-                projectId={1}
-                search=''
-                shown={DEMO_ROWS.length}
-                total={DEMO_ROWS.length}
-                onProjectChange={IDLE}
-                onSearchChange={IDLE}
             />
 
             <PageBody variant='flush' fill>

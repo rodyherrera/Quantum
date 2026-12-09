@@ -11,7 +11,6 @@ import DeleteConfirmDialog from '@/shared/components/DeleteConfirmDialog';
 import Modal from '@/shared/components/Modal';
 import InlineError from '@/shared/components/InlineError';
 import ApplicationsHeader from '@/modules/application/components/ApplicationsHeader';
-import ApplicationsFilters from '@/modules/application/components/ApplicationsFilters';
 import ApplicationsList from '@/modules/application/components/ApplicationsList';
 import ConnectionStringField from '@/modules/database/components/ConnectionStringField';
 import { ENGINE_LABEL } from '@/modules/database/utils/engine';
@@ -363,22 +362,19 @@ const Applications = () => {
             <ApplicationsHeader
                 kind={kind}
                 counts={countKinds(rows)}
+                filters={{
+                    projects: projectList,
+                    projectId,
+                    search,
+                    onProjectChange: selectProject,
+                    onSearchChange: setSearch
+                }}
                 canAddDatabase={projectId !== null}
                 onKindChange={setKind}
                 onAddApplication={() => navigate('/repositories/create')}
                 onAddCompose={() => navigate('/compose/create')}
                 onAddDatabase={() => setCreateDatabaseOpen(true)}
                 onInstallTemplate={() => navigate('/templates')}
-            />
-
-            <ApplicationsFilters
-                projects={projectList}
-                projectId={projectId}
-                search={search}
-                shown={filtered.length}
-                total={rows.length}
-                onProjectChange={selectProject}
-                onSearchChange={setSearch}
             />
 
             {scopedError !== undefined && <InlineError className='border-b border-separator px-4 py-2'>{copy(scopedError)}</InlineError>}
