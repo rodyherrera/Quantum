@@ -17,7 +17,6 @@ interface AppSidebarProps{
     groups?: NavGroup[];
     organization: ReactNode;
     account: ReactNode;
-    shortcuts?: ReactNode;
 }
 
 interface ItemProps{
@@ -32,7 +31,7 @@ const Item = ({ section: { label, to, icon: Icon }, collapsed }: ItemProps) => (
     </NavLink>
 );
 
-export const SidebarHeading = ({ label, collapsed }: { label: string; collapsed: boolean }) => (
+const SidebarHeading = ({ label, collapsed }: { label: string; collapsed: boolean }) => (
     <>
         <span aria-hidden='true' className={cn('mx-2 my-2.5 border-t border-separator', !collapsed && 'lg:hidden')} />
         <h2 className={cn('mb-0.5 mt-3.5 px-2 text-xs font-medium text-subtle', navLabelClass(collapsed))}>{label}</h2>
@@ -51,7 +50,7 @@ const Group = ({ group, collapsed, spaced = false }: GroupProps & { spaced?: boo
     </div>
 );
 
-const AppSidebar = ({ panel, collapsed, groups: entityGroups, organization, account, shortcuts }: AppSidebarProps) => {
+const AppSidebar = ({ panel, collapsed, groups: entityGroups, organization, account }: AppSidebarProps) => {
     const groups = entityGroups ?? (panel === 'settings' ? settingsGroups : navGroups);
     const openPalette = usePaletteStore((state) => state.setOpen);
 
@@ -78,7 +77,6 @@ const AppSidebar = ({ panel, collapsed, groups: entityGroups, organization, acco
                 {groups.map((group, index) => (
                     <Group key={group.heading ?? index} group={group} collapsed={collapsed} spaced={entityGroups !== undefined && index > 0} />
                 ))}
-                {panel === 'app' && shortcuts}
             </nav>
 
             <footer className={cn('flex shrink-0 items-center gap-0.5 pt-2', collapsed ? 'flex-col' : 'flex-col lg:flex-row')}>
