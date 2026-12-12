@@ -124,7 +124,6 @@ const Usage = () => {
     const usage = joinUsage(network.data ?? [], resources.data ?? []);
     const incoming = usage.reduce((total, app) => total + app.incoming, 0);
     const outgoing = usage.reduce((total, app) => total + app.outgoing, 0);
-    const across = `Across ${usage.length} ${usage.length === 1 ? 'application' : 'applications'}`;
     const transferred = incoming + outgoing;
     const peak = [...usage].sort((a, b) => b.maxMem - a.maxMem)[0];
     const busiest = [...usage].sort((a, b) => b.avgCpu - a.avgCpu)[0];
@@ -146,9 +145,9 @@ const Usage = () => {
                     }}
                 >
                     <StatBand columns={4}>
-                        <StatTile label='Transferred in' value={formatBytes(incoming)} hint={across} />
-                        <StatTile label='Transferred out' value={formatBytes(outgoing)} hint={across} />
-                        <StatTile label='Peak memory' value={formatBytes(peak?.maxMem ?? 0)} hint={peak === undefined ? 'No memory samples' : `Highest of any application · ${peak.name}`} />
+                        <StatTile label='Transferred in' value={formatBytes(incoming)} />
+                        <StatTile label='Transferred out' value={formatBytes(outgoing)} />
+                        <StatTile label='Peak memory' value={formatBytes(peak?.maxMem ?? 0)} />
                         <StatTile
                             label='Busiest application'
                             value={busiest === undefined ? '—' : busiest.name}
