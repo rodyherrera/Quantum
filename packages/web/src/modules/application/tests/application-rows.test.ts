@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { groupRows, kindOf, stateOf } from '@/modules/application/utils/application-rows';
+import { branchLabel, buildRows, groupRows, kindOf, stateOf } from '@/modules/application/utils/application-rows';
 import { ContainerStatus } from '@quantum/contracts/modules/docker/domain';
-import { DatabaseStatus } from '@quantum/contracts/modules/database/domain';
+import { DatabaseEngine, DatabaseStatus } from '@quantum/contracts/modules/database/domain';
 import { TemplateInstallStatus } from '@quantum/contracts/modules/template/domain';
 import type { Row } from '@/modules/application/utils/application-rows';
 import type { Database } from '@quantum/contracts/modules/database/domain';
 import type { Repository } from '@quantum/contracts/modules/repository/domain';
 import type { TemplateInstall } from '@quantum/contracts/modules/template/domain';
 
-const base = { subtitle: '', date: '2026-09-06T21:15:00.000Z' };
+const base = { source: null, branch: null, date: '2026-09-06T21:15:00.000Z' };
 
 const app = (id: number, containerStatus: ContainerStatus | null): Row =>
     ({ ...base, kind: 'app', key: `app-${id}`, name: `app-${id}`, repository: { id, containerStatus } as Repository });
@@ -43,5 +43,28 @@ describe('application rows', () => {
         expect(kindOf(install(1, TemplateInstallStatus.Running, 'services: {}'))).toBe('stack');
         expect(kindOf(install(2, TemplateInstallStatus.Running, null))).toBe('template');
         expect(kindOf(database(3, DatabaseStatus.Running))).toBe('database');
+    });
+
+    it('keeps where an application comes from apart from the branch it deploys', () => {
+        const rows = buildRows(
+            [{ id: 1, name: 'site', owner: 'acme', branch: 'main', createdAt: base.date } as Repository],
+            [{ id: 2, name: 'cache', engine: DatabaseEngine.Mongodb, version: '7', createdAt: base.date } as Database],
+            [
+                { id: 3, name: 'stack', compose: 'services: {}', source: { owner: 'acme', repo: 'infra', branch: 'prod' }, createdAt: base.date } as TemplateInstall,
+                { id: 4, name: 'local', compose: 'services: {}', source: null, createdAt: base.date } as TemplateInstall
+            ]
+        );
+
+        expect(rows.map(({ source, branch }) => [source, branch])).toEqual([
+            ['acme/site', 'main'],
+            ['MongoDB 7', null],
+            ['acme/infra', 'prod'],
+            ['Docker Compose', null]
+        ]);
+    });
+
+    it('shortens a pinned commit and leaves a branch name alone', () => {
+        expect(branchLabel('b146a1369f50f2f4b0d23de6fff80d6d3696bd67')).toBe('b146a13');
+        expect(branchLabel('feat/rush-backend-admin')).toBe('feat/rush-backend-admin');
     });
 });

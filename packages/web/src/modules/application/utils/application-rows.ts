@@ -1,16 +1,26 @@
 import { installStatusColor, installStatusLabel, isInstallTransient } from '@/modules/template/utils/install-status';
 import { databaseStatusColor, databaseStatusLabel, isDatabaseTransient } from '@/modules/application/utils/status';
 import { containerStatusColor, containerStatusLabel, isContainerTransient } from '@/modules/application/utils/container-status';
+import { ENGINE_LABEL } from '@/modules/database/utils/engine';
 import type { StatusColor } from '@/shared/utils/status';
 import type { ContainerAddress } from '@quantum/contracts/modules/docker/domain';
 import type { Database } from '@quantum/contracts/modules/database/domain';
 import type { Repository } from '@quantum/contracts/modules/repository/domain';
 import type { TemplateInstall, TemplateInstallService } from '@quantum/contracts/modules/template/domain';
 
+/* source is where an application comes from; branch is the Git branch it deploys, when it has one. */
+interface RowBase{
+    key: string;
+    name: string;
+    source: string | null;
+    branch: string | null;
+    date: string;
+}
+
 export type Row =
-    | { kind: 'app'; key: string; name: string; subtitle: string; date: string; repository: Repository }
-    | { kind: 'database'; key: string; name: string; subtitle: string; date: string; database: Database }
-    | { kind: 'install'; key: string; name: string; subtitle: string; date: string; install: TemplateInstall };
+    | RowBase & { kind: 'app'; repository: Repository }
+    | RowBase & { kind: 'database'; database: Database }
+    | RowBase & { kind: 'install'; install: TemplateInstall };
 
 export type RowKind = 'repository' | 'database' | 'stack' | 'template';
 
@@ -29,17 +39,21 @@ export interface RowGroup{
     rows: Row[];
 }
 
-const installSubtitle = (install: TemplateInstall): string => {
-    if(install.source !== null) return `${install.source.owner}/${install.source.repo} · ${install.source.branch}`;
+const installSource = (install: TemplateInstall): string => {
+    if(install.source !== null) return `${install.source.owner}/${install.source.repo}`;
     return install.compose === null ? 'Template' : 'Docker Compose';
 };
+
+const databaseSource = (database: Database): string =>
+    database.version === null ? ENGINE_LABEL[database.engine] : `${ENGINE_LABEL[database.engine]} ${database.version}`;
 
 export const buildRows = (repositories: Repository[], databases: Database[], installs: TemplateInstall[]): Row[] => [
     ...repositories.map((repository): Row => ({
         kind: 'app',
         key: `app-${repository.id}`,
         name: repository.name,
-        subtitle: repository.owner !== null ? `${repository.owner} · ${repository.branch}` : repository.branch,
+        source: repository.owner === null ? null : `${repository.owner}/${repository.name}`,
+        branch: repository.branch,
         date: repository.createdAt,
         repository
     })),
@@ -47,7 +61,8 @@ export const buildRows = (repositories: Repository[], databases: Database[], ins
         kind: 'database',
         key: `database-${database.id}`,
         name: database.name,
-        subtitle: database.version !== null ? `${database.engine} · ${database.version}` : database.engine,
+        source: databaseSource(database),
+        branch: null,
         date: database.createdAt,
         database
     })),
@@ -55,11 +70,17 @@ export const buildRows = (repositories: Repository[], databases: Database[], ins
         kind: 'install',
         key: `install-${install.id}`,
         name: install.name,
-        subtitle: installSubtitle(install),
+        source: installSource(install),
+        branch: install.source?.branch ?? null,
         date: install.createdAt,
         install
     }))
 ];
+
+const COMMIT = /^[0-9a-f]{40}$/i;
+
+/* A branch as the list shows it: a pinned commit shortens to the seven characters Git itself prints. */
+export const branchLabel = (branch: string): string => COMMIT.test(branch) ? branch.slice(0, 7) : branch;
 
 export const kindOf = (row: Row): RowKind => {
     if(row.kind === 'app') return 'repository';
