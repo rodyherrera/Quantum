@@ -1,7 +1,7 @@
 import { Button, buttonVariants, cn, Dropdown } from '@heroui/react';
 import { ChevronDown } from 'lucide-react';
 import PageBar from '@/shared/components/layout/PageBar';
-import ViewTabs from '@/shared/components/layout/ViewTabs';
+import ViewSelect from '@/shared/components/layout/ViewSelect';
 import ApplicationsFilters from '@/modules/application/components/ApplicationsFilters';
 import type { ApplicationsFiltersProps } from '@/modules/application/components/ApplicationsFilters';
 import type { KindFilter } from '@/modules/application/utils/application-rows';
@@ -73,7 +73,7 @@ const ApplicationsHeader = ({
                 </>
             )}
         >
-            <ViewTabs
+            <ViewSelect
                 label='Show'
                 value={kind}
                 onChange={onKindChange}

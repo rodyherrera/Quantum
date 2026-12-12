@@ -1,4 +1,4 @@
-import { Dropdown } from '@heroui/react';
+import { cn, Dropdown } from '@heroui/react';
 import { MoreHorizontal } from 'lucide-react';
 import ListGroup from '@/shared/components/list/ListGroup';
 import ListRow from '@/shared/components/list/ListRow';
@@ -6,7 +6,7 @@ import InternalAddress from '@/shared/components/InternalAddress';
 import StatusText from '@/shared/components/StatusText';
 import { STATUS_TONE } from '@/shared/utils/status-tone';
 import { isInstallRunning, isInstallTransient } from '@/modules/template/utils/install-status';
-import { addressOf, groupRows, linkOf, STATE_STATUS, statusOf } from '@/modules/application/utils/application-rows';
+import { addressOf, branchLabel, groupRows, linkOf, STATE_STATUS, statusOf } from '@/modules/application/utils/application-rows';
 import { formatDate, formatDay } from '@/shared/utils/format-date';
 import type { Row } from '@/modules/application/utils/application-rows';
 import type { TemplateInstallOperation } from '@quantum/contracts/modules/template/http';
@@ -68,7 +68,30 @@ const rowActions = (row: Row, handlers: RowActionHandlers) => {
     ];
 };
 
-const COLUMNS = 'grid-cols-[minmax(0,1fr)_1.75rem] md:grid-cols-[minmax(0,1fr)_auto_9.5rem_3.5rem_1.75rem]';
+/*
+ * Name and actions on a narrow page; where from, address and age join them from 48rem, and the
+ * branch and a status that needs attention from 64rem.
+ */
+const COLUMNS = cn(
+    'grid-cols-[minmax(0,1fr)_1.75rem]',
+    '@min-[48rem]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_9.5rem_3.5rem_1.75rem]',
+    '@min-[64rem]:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_9rem_5.5rem_9.5rem_3.5rem_1.75rem]'
+);
+
+const MEDIUM = 'hidden @min-[48rem]:block';
+const WIDE = 'hidden @min-[64rem]:block';
+
+const ColumnHeads = () => (
+    <div aria-hidden='true' className={cn('grid h-8 items-center gap-3 border-b border-separator pl-7.5 pr-4 text-xs font-medium text-subtle', COLUMNS)}>
+        <span>Name</span>
+        <span className={MEDIUM}>Source</span>
+        <span className={WIDE}>Branch</span>
+        <span className={WIDE}>Status</span>
+        <span className={MEDIUM}>Address</span>
+        <span className={cn(MEDIUM, 'text-right')}>Created</span>
+        <span />
+    </div>
+);
 
 interface ApplicationRowProps{
     row: Row;
@@ -80,19 +103,22 @@ const ApplicationRow = ({ row, handlers }: ApplicationRowProps) => {
     const flagged = status.isTransient || status.color === 'danger';
 
     return (
-        <ListRow className={`${COLUMNS} pl-7.5`} to={linkOf(row)} label={`Open ${row.name}`}>
-            <span className='min-w-0 truncate'>
-                <span className='font-medium text-foreground'>{row.name}</span>
-                <span className='ml-2 text-subtle'>{row.subtitle}</span>
+        <ListRow className={cn(COLUMNS, 'pl-7.5')} to={linkOf(row)} label={`Open ${row.name}`}>
+            <span className='min-w-0 truncate font-medium text-foreground'>{row.name}</span>
+
+            <span title={row.source ?? undefined} className={cn(MEDIUM, 'min-w-0 truncate text-muted')}>{row.source}</span>
+
+            <span title={row.branch ?? undefined} className={cn(WIDE, 'min-w-0 truncate text-muted')}>
+                {row.branch === null ? null : branchLabel(row.branch)}
             </span>
 
-            <span className='hidden md:block'>
+            <span className={WIDE}>
                 {flagged && <StatusText color={status.color} label={status.label} className='text-xs font-medium' />}
             </span>
 
-            <span className='hidden min-w-0 md:block'><InternalAddress address={addressOf(row)} /></span>
+            <span className={cn(MEDIUM, 'min-w-0')}><InternalAddress address={addressOf(row)} /></span>
 
-            <time dateTime={row.date} title={formatDate(row.date)} className='hidden text-right text-xs tabular-nums text-subtle md:block'>
+            <time dateTime={row.date} title={formatDate(row.date)} className={cn(MEDIUM, 'text-right text-xs tabular-nums text-subtle')}>
                 {formatDay(row.date)}
             </time>
 
@@ -119,6 +145,8 @@ interface ApplicationsListProps extends RowActionHandlers{
 /* Applications grouped by state, what needs attention on top. */
 const ApplicationsList = ({ rows, ...handlers }: ApplicationsListProps) => (
     <div>
+        <ColumnHeads />
+
         {groupRows(rows).map((group) => {
             const status = STATE_STATUS[group.state];
 

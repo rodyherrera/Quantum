@@ -5,7 +5,7 @@ import { setData } from '@pollium/readable-react/query/data';
 import { PageSkeleton } from '@/shared/components/skeletons';
 import PageBar from '@/shared/components/layout/PageBar';
 import PageBody from '@/shared/components/layout/PageBody';
-import ViewTabs from '@/shared/components/layout/ViewTabs';
+import ViewSelect from '@/shared/components/layout/ViewSelect';
 import ListPageShell from '@/shared/components/ListPageShell';
 import EventsTable from '@/modules/activity/components/EventsTable';
 import { activityRoutes } from '@quantum/contracts/modules/activity/routes';
@@ -49,7 +49,7 @@ const Events = () => {
         <>
             <PageBar title='Events'>
                 {history.error === undefined ? (
-                    <ViewTabs
+                    <ViewSelect
                         label='Level'
                         value={level}
                         onChange={setLevel}
